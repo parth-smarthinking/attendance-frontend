@@ -87,3 +87,160 @@ export interface TodayResponse {
   limits: { max_accuracy_m: number; max_location_age_s: number };
   device_status: DeviceStatus;
 }
+
+/* ---------- POST /auth/otp/send, POST /auth/otp/verify ---------- */
+
+export interface OtpSendRequest {
+  /** E.164, e.g. +919876543210 */
+  phone: string;
+}
+
+export interface OtpSendResponse {
+  expires_in: number;
+  resend_after: number;
+}
+
+export interface OtpVerifyRequest {
+  phone: string;
+  otp: string;
+  device: DeviceInfo;
+}
+
+export interface OtpVerifyResponse extends AuthTokens {
+  user: AuthUser;
+  device_status: DeviceStatus;
+}
+
+/* ---------- POST /auth/refresh, POST /auth/logout ---------- */
+
+export interface RefreshRequest {
+  refresh_token: string;
+}
+
+export interface LogoutRequest {
+  refresh_token: string;
+}
+
+/* ---------- POST /attendance/check-in | check-out (multipart/form-data) ---------- */
+
+/** FormData fields. Booleans and numbers are sent as strings; selfie is a jpeg file part. */
+export interface PunchForm {
+  idempotency_key: string;
+  latitude: number;
+  longitude: number;
+  accuracy_m: number;
+  altitude_m?: number;
+  /** GPS fix time, ISO */
+  location_time: string;
+  device_time: string;
+  is_mocked: boolean;
+  provider?: string;
+  is_rooted: boolean;
+  selfie: { uri: string; name: string; type: 'image/jpeg' };
+}
+
+export interface CheckInResponse {
+  punch_id: string;
+  punch_type: 'CHECK_IN';
+  server_time: string;
+  site: { id: string; name: string };
+  distance_from_site_m: number;
+  status: AttendanceStatus;
+  late_minutes: number;
+}
+
+export interface CheckOutResponse extends Omit<CheckInResponse, 'punch_type'> {
+  punch_type: 'CHECK_OUT';
+  worked_minutes: number;
+}
+
+/** details of a blocked 422, e.g. OUTSIDE_GEOFENCE */
+export interface PunchBlockedDetails {
+  nearest_site?: string;
+  distance_m?: number;
+  accuracy_m?: number;
+  max_accuracy_m?: number;
+  opens_at?: string;
+}
+
+/* ---------- POST /attendance/client-events  (204) ---------- */
+
+export interface ClientEventRequest {
+  event: ClientEvent;
+  attempt_type: PunchType;
+  device_time: string;
+  details: Record<string, unknown>;
+}
+
+/* ---------- GET /me/attendance?month=YYYY-MM ---------- */
+
+export interface MonthDayRow {
+  date: string;
+  status: AttendanceStatus | null;
+  check_in_at: string | null;
+  check_out_at: string | null;
+  worked_minutes: number;
+  late_minutes: number;
+  is_auto_checkout: boolean;
+  holiday_name: string | null;
+}
+
+export interface MonthSummary {
+  present: number;
+  late: number;
+  half_day: number;
+  absent: number;
+  missed_checkout: number;
+  week_off: number;
+  holiday: number;
+  total_worked_minutes: number;
+}
+
+export interface MonthAttendanceResponse {
+  month: string;
+  days: MonthDayRow[];
+  summary: MonthSummary;
+}
+
+/* ---------- GET /me/attendance/:date ---------- */
+
+export interface MyPunch {
+  id: string;
+  punch_type: PunchType;
+  source: 'MOBILE' | 'AUTO' | 'MANUAL';
+  server_time: string;
+  site: { id: string; name: string } | null;
+  distance_from_site_m: number | null;
+  accuracy_m: number | null;
+  selfie_url: string | null;
+}
+
+export interface DayDetailResponse extends MonthDayRow {
+  shift: { name: string; start: string; end: string } | null;
+  early_exit_minutes: number;
+  is_manually_edited: boolean;
+  punches: MyPunch[];
+}
+
+/* ---------- PATCH /me/device/push-token ---------- */
+
+export interface PushTokenRequest {
+  push_token: string;
+}
+
+/* ---------- GET /me/profile ---------- */
+
+export interface ProfileResponse {
+  id: string;
+  full_name: string;
+  employee_code: string;
+  phone: string;
+  email: string | null;
+  designation: string | null;
+  department: { id: string; name: string } | null;
+  manager: { id: string; full_name: string } | null;
+  photo_url: string | null;
+  shift: { name: string; start: string; end: string; week_off_days: number[] } | null;
+  sites: { id: string; name: string; is_primary: boolean }[];
+  device: { model: string | null; platform: Platform; status: DeviceStatus } | null;
+}
