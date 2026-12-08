@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+/*
+ * WorkTrack Admin — "Cobalt & Porcelain" design system.
+ * One palette + Inter for every page, so the 17 screens read as one product.
+ */
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --color-primary: #2864c5;
+  --color-primary-hover: #2156ab;
+  --color-primary-soft: #e8effa;
+  --color-navy: #173b75;
+  --color-porcelain: #f5f7fb;
+  --color-surface: #ffffff;
+  --color-ink: #172338;
+  --color-muted: #5f6b7e;
+  --color-subtle: #8a94a6;
+  --color-line: #e4e8f0;
+  --color-line-strong: #d3d9e4;
+
+  --color-success: #16a477;
+  --color-success-soft: #e3f6ef;
+  --color-warning: #e9a23b;
+  --color-warning-soft: #fdf3e3;
+  --color-danger: #d94b55;
+  --color-danger-soft: #fbe9ea;
+
+  /* BRD attendance status colours */
+  --color-st-present: #16a477;
+  --color-st-late: #e9a23b;
+  --color-st-halfday: #ea7a2e;
+  --color-st-absent: #d94b55;
+  --color-st-missed: #7c5cd6;
+  --color-st-weekoff: #8a94a6;
+  --color-st-holiday: #2864c5;
+
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --shadow-card: 0 1px 2px rgb(23 35 56 / 0.04), 0 1px 3px rgb(23 35 56 / 0.06);
+}
+
+html,
+body {
+  background: var(--color-porcelain);
+  color: var(--color-ink);
+}
+
+body {
+  font-feature-settings: "cv11", "ss01";
+}
+
+.leaflet-container {
+  font-family: var(--font-inter), sans-serif;
+  z-index: 0;
+}
+
+/* Report PDF export (window.print): print only the page content. */
+@media print {
+  aside,
+  header {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+  }
+  .lg\:pl-\[248px\] {
+    padding-left: 0 !important;
+  }
+}

@@ -1,0 +1,54 @@
+import {
+  CalendarDays,
+  ClipboardList,
+  Clock3,
+  FileBarChart2,
+  Fingerprint,
+  History,
+  LayoutDashboard,
+  MapPin,
+  Settings,
+  ShieldAlert,
+  Smartphone,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+
+import type { Role } from "@/lib/types";
+
+export interface NavItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  roles?: Role[];
+}
+
+export const NAV: { section: string; items: NavItem[] }[] = [
+  {
+    section: "Monitor",
+    items: [
+      { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+      { href: "/attendance", label: "Attendance", icon: ClipboardList },
+      { href: "/punches", label: "Punches", icon: Fingerprint },
+      { href: "/blocked-attempts", label: "Blocked Attempts", icon: ShieldAlert },
+    ],
+  },
+  {
+    section: "Manage",
+    items: [
+      { href: "/users", label: "Users", icon: Users, roles: ["SUPER_ADMIN", "ADMIN", "MANAGER"] },
+      { href: "/devices", label: "Devices", icon: Smartphone, roles: ["SUPER_ADMIN", "ADMIN"] },
+      { href: "/sites", label: "Sites", icon: MapPin, roles: ["SUPER_ADMIN", "ADMIN"] },
+      { href: "/shifts", label: "Shifts", icon: Clock3, roles: ["SUPER_ADMIN", "ADMIN"] },
+      { href: "/holidays", label: "Holidays", icon: CalendarDays, roles: ["SUPER_ADMIN", "ADMIN"] },
+    ],
+  },
+  {
+    section: "Insights",
+    items: [
+      { href: "/reports", label: "Reports", icon: FileBarChart2 },
+      { href: "/settings", label: "Settings", icon: Settings, roles: ["SUPER_ADMIN"] },
+      { href: "/audit-log", label: "Audit Log", icon: History, roles: ["SUPER_ADMIN", "ADMIN"] },
+    ],
+  },
+];
