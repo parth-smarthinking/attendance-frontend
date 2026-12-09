@@ -6,8 +6,8 @@ import { CircleCheck, Loader2, LocateFixed, MapPin, ShieldCheck, ShieldX } from 
 
 import { Button } from "@/components/shared/ui";
 import { queryPermission, requestPermission, type PermissionStateX } from "@/lib/user-portal/location";
-import { clientEvent } from "@/lib/user-portal/mock-api";
-import { demoStore, sessionStore } from "@/lib/user-portal/store";
+import { clientEvent } from "@/lib/user-portal/api";
+import { sessionStore } from "@/lib/user-portal/store";
 import { EmployeeGate } from "@/components/user-portal/EmployeeShell";
 
 /** M5 — Location permission (LOC-01, LOC-03): why we need it, Allow, and how to fix a block. */
@@ -21,16 +21,15 @@ export default function LocationPermissionPage() {
 
 function LocationPermissionPageScreen() {
   const router = useRouter();
-  const demo = demoStore.use();
   const [perm, setPerm] = useState<PermissionStateX | "asking" | null>(null);
 
   useEffect(() => {
     let live = true;
-    queryPermission(demo.location).then((p) => live && setPerm(p));
+    queryPermission().then((p) => live && setPerm(p));
     return () => {
       live = false;
     };
-  }, [demo.location]);
+  }, []);
 
   function finish() {
     const s = sessionStore.get();
@@ -39,10 +38,6 @@ function LocationPermissionPageScreen() {
   }
 
   async function allow() {
-    if (demo.location !== "real") {
-      if (demo.location === "denied") return setPerm("denied");
-      return finish();
-    }
     setPerm("asking");
     const p = await requestPermission();
     setPerm(p);

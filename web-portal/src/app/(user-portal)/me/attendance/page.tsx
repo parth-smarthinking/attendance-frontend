@@ -9,9 +9,9 @@ import { PageHeader } from "@/components/shared/layout/PageHeader";
 import { Badge, Card, CardHeader, EmptyState, Table, Td, Th, Tr } from "@/components/shared/ui";
 import { STATUS_META, StatusBadge } from "@/components/shared/ui/status";
 import { cn } from "@/lib/cn";
-import type { MonthDayRow } from "@/lib/api";
-import { getDay, getMonth } from "@/lib/user-portal/mock-api";
-import { fmtHm, refreshStore, todayIst } from "@/lib/user-portal/store";
+import { SelfieImage } from "@/components/admin-portal/SelfieImage";
+import { getDay, getMonth, signedUrl } from "@/lib/user-portal/api";
+import { refreshStore, todayIst } from "@/lib/user-portal/store";
 import { useAsync } from "@/lib/user-portal/use-async";
 import { fmtDate, fmtLongDate, fmtMinutes, fmtTime, fmtWeekday } from "@/lib/format";
 import type { AttendanceStatus } from "@/lib/types";
@@ -33,7 +33,7 @@ const SUMMARY: { key: keyof ReturnType<typeof emptySummary>; status?: Attendance
   { key: "week_off", status: "WEEK_OFF", label: "Week off" },
   { key: "holiday", status: "HOLIDAY", label: "Holiday" },
 ];
-const emptySummary = () => ({ present: 0, late: 0, half_day: 0, absent: 0, missed_checkout: 0, week_off: 0, holiday: 0, total_worked_minutes: 0 });
+const emptySummary = () => ({ present: 0, late: 0, half_day: 0, absent: 0, missed_checkout: 0, week_off: 0, holiday: 0, on_leave: 0, total_minutes: 0 });
 
 /** M8 — My attendance: month calendar coloured by status, summary counts, day detail (HIS-01…03). */
 export default function MyAttendancePage() {
@@ -57,7 +57,10 @@ function MyAttendancePageScreen() {
   const [y, mo] = month.split("-").map(Number);
   const firstWeekday = new Date(Date.UTC(y, mo - 1, 1)).getUTCDay();
   const summary = data?.summary ?? emptySummary();
-  const days = (data?.days ?? []).filter((d) => d.status && d.date <= today).reverse();
+  const days = (data?.days ?? []).filter((d) => d.date <= today).reverse();
+  // The API returns recorded days only; the calendar shows every day of the month.
+  const statusByDate = new Map((data?.days ?? []).map((d) => [d.date, d.status]));
+  const monthDates = Array.from({ length: new Date(Date.UTC(y, mo, 0)).getUTCDate() }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`);
   const dash = loading && !data;
 
   return (
@@ -97,7 +100,7 @@ function MyAttendancePageScreen() {
         ))}
         <Card className="border-primary/20 bg-primary-soft px-4 py-3">
           <p className="text-[12.5px] font-medium text-primary">Total hours</p>
-          <p className="mt-1 text-[24px] font-semibold leading-8 tracking-tight text-primary">{dash ? "–" : fmtMinutes(summary.total_worked_minutes)}</p>
+          <p className="mt-1 text-[24px] font-semibold leading-8 tracking-tight text-primary">{dash ? "–" : fmtMinutes(summary.total_minutes)}</p>
         </Card>
       </div>
 
@@ -117,8 +120,15 @@ function MyAttendancePageScreen() {
               {Array.from({ length: firstWeekday }, (_, i) => (
                 <span key={`b${i}`} />
               ))}
-              {(data?.days ?? []).map((d) => (
-                <DayCell key={d.date} day={d} isToday={d.date === today} future={d.date > today} onOpen={() => setOpenDate(d.date)} />
+              {monthDates.map((date) => (
+                <DayCell
+                  key={date}
+                  date={date}
+                  status={statusByDate.get(date) ?? null}
+                  isToday={date === today}
+                  future={date > today}
+                  onOpen={() => setOpenDate(date)}
+                />
               ))}
             </div>
             <div className="mt-4 flex flex-wrap gap-x-3 gap-y-1.5 border-t border-line pt-3">
@@ -162,8 +172,8 @@ function MyAttendancePageScreen() {
                       <span className="ml-2 text-[12px] text-muted">{fmtWeekday(d.date)}</span>
                     </Td>
                     <Td>
-                      <StatusBadge status={d.status!} />
-                      {d.holiday_name && <span className="ml-2 text-[12px] text-muted">{d.holiday_name}</span>}
+                      <StatusBadge status={d.status} />
+                      {d.site && <span className="ml-2 text-[12px] text-muted">{d.site}</span>}
                     </Td>
                     <Td>{fmtTime(d.check_in_at)}</Td>
                     <Td>
@@ -185,14 +195,26 @@ function MyAttendancePageScreen() {
   );
 }
 
-function DayCell({ day, isToday, future, onOpen }: { day: MonthDayRow; isToday: boolean; future: boolean; onOpen: () => void }) {
-  const meta = day.status ? STATUS_META[day.status] : null;
+function DayCell({
+  date,
+  status,
+  isToday,
+  future,
+  onOpen,
+}: {
+  date: string;
+  status: AttendanceStatus | null;
+  isToday: boolean;
+  future: boolean;
+  onOpen: () => void;
+}) {
+  const meta = status ? STATUS_META[status] : null;
   return (
     <button
       type="button"
       onClick={onOpen}
       disabled={future}
-      aria-label={`${fmtLongDate(day.date)}${meta ? `, ${meta.label}` : ""}`}
+      aria-label={`${fmtLongDate(date)}${meta ? `, ${meta.label}` : ""}`}
       className="flex flex-col items-center gap-0.5 py-0.5 disabled:cursor-default"
     >
       <span
@@ -204,7 +226,7 @@ function DayCell({ day, isToday, future, onOpen }: { day: MonthDayRow; isToday: 
         )}
         style={meta ? { background: meta.color } : undefined}
       >
-        {Number(day.date.slice(8))}
+        {Number(date.slice(8))}
       </span>
     </button>
   );
@@ -212,10 +234,15 @@ function DayCell({ day, isToday, future, onOpen }: { day: MonthDayRow; isToday: 
 
 /** HIS-02: check-in/out time, site, worked hours, status, late minutes. */
 function DaySheet({ date, onClose }: { date: string | null; onClose: () => void }) {
-  const { data, loading } = useAsync(() => (date ? getDay(date) : Promise.resolve(null)), [date]);
+  const { data, loading, error } = useAsync(() => (date ? getDay(date) : Promise.resolve(null)), [date]);
+  const noRecord = error && "code" in error && (error as { code: string }).code === "NOT_FOUND";
   return (
     <BottomSheet open={!!date} onClose={onClose} title={date ? fmtLongDate(date) : ""}>
-      {loading || !data ? (
+      {error && !loading ? (
+        <p className="py-10 text-center text-[13.5px] text-muted">
+          {noRecord ? "No attendance was recorded for this day." : error.message}
+        </p>
+      ) : loading || !data ? (
         <div className="flex justify-center py-10">
           <Loader2 className="animate-spin text-primary" />
         </div>
@@ -225,7 +252,7 @@ function DaySheet({ date, onClose }: { date: string | null; onClose: () => void 
             {data.status ? <StatusBadge status={data.status} /> : <Badge tone="grey">No status yet</Badge>}
             {data.is_auto_checkout && <Badge tone="purple">Auto check-out</Badge>}
             {data.is_manually_edited && <Badge tone="blue">Edited by HR</Badge>}
-            {data.holiday_name && <Badge tone="blue">{data.holiday_name}</Badge>}
+            {data.worked_on_off_day && <Badge tone="blue">Worked on off day</Badge>}
           </div>
 
           <div className="grid grid-cols-2 gap-2">
@@ -236,9 +263,15 @@ function DaySheet({ date, onClose }: { date: string | null; onClose: () => void 
           </div>
 
           <div className="divide-y divide-line rounded-[12px] border border-line text-[13.5px]">
-            <Line label="Site" value={data.site?.name ?? "–"} />
-            <Line label="Shift" value={data.shift ? `${data.shift.name} · ${fmtHm(data.shift.start)} – ${fmtHm(data.shift.end)}` : "–"} />
+            <Line label="Check-in site" value={data.check_in_site?.name ?? "–"} />
+            {data.check_out_site && data.check_out_site.id !== data.check_in_site?.id && <Line label="Check-out site" value={data.check_out_site.name} />}
+            <Line
+              label="Shift"
+              value={data.shift ? `${data.shift.name}${data.shift_start_at ? ` · ${fmtTime(data.shift_start_at)} – ${fmtTime(data.shift_end_at)}` : ""}` : "–"}
+            />
+            {data.break_minutes > 0 && <Line label="Break" value={fmtMinutes(data.break_minutes)} />}
             {data.early_exit_minutes > 0 && <Line label="Left early by" value={`${data.early_exit_minutes} min`} />}
+            {data.remarks && <Line label="Remarks" value={data.remarks} />}
           </div>
 
           {data.punches.length > 0 && (
@@ -247,9 +280,8 @@ function DaySheet({ date, onClose }: { date: string | null; onClose: () => void 
               <ul className="space-y-2">
                 {data.punches.map((p) => (
                   <li key={p.id} className="flex items-center gap-3 rounded-[12px] border border-line px-3 py-2.5">
-                    {p.selfie_url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={p.selfie_url} alt="Selfie" className="h-11 w-11 rounded-full object-cover" />
+                    {p.selfie_key ? (
+                      <SelfieImage storageKey={p.selfie_key} name="you" size={44} sign={signedUrl} className="rounded-full" />
                     ) : (
                       <span className={cn("flex h-11 w-11 items-center justify-center rounded-full text-[11px] font-semibold", p.punch_type === "CHECK_IN" ? "bg-success-soft text-success" : "bg-[#fdeee3] text-st-halfday")}>
                         {p.punch_type === "CHECK_IN" ? "IN" : "OUT"}
@@ -260,7 +292,11 @@ function DaySheet({ date, onClose }: { date: string | null; onClose: () => void 
                         {p.punch_type === "CHECK_IN" ? "Check in" : "Check out"} · {fmtTime(p.server_time)}
                       </span>
                       <span className="block truncate text-[12px] text-muted">
-                        {p.source === "AUTO" ? "Automatic check-out by the system" : `${p.site?.name ?? "–"}${p.distance_from_site_m != null ? ` · ${Math.round(p.distance_from_site_m)} m from centre` : ""}${p.accuracy_m != null ? ` · ±${p.accuracy_m} m` : ""}`}
+                        {p.source === "AUTO"
+                          ? "Automatic check-out by the system"
+                          : p.source === "MANUAL"
+                            ? "Added by HR"
+                            : `${p.site?.name ?? "–"}${p.is_offline ? " · sent later (offline)" : ""}`}
                       </span>
                     </span>
                   </li>

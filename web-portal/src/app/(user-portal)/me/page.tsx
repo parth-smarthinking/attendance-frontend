@@ -14,7 +14,7 @@ import { Badge, Card, CardHeader, EmptyState, KpiCard, LinkButton, Table, Td, Th
 import { StatusBadge } from "@/components/shared/ui/status";
 import { cn } from "@/lib/cn";
 import { presenceOf, useLiveLocation } from "@/lib/user-portal/location";
-import { clientEvent, getMonth, getToday } from "@/lib/user-portal/mock-api";
+import { clientEvent, getMonth, getToday } from "@/lib/user-portal/api";
 import { fmtHm, refreshStore, sessionStore, todayIst } from "@/lib/user-portal/store";
 import { useAsync } from "@/lib/user-portal/use-async";
 import { fmtDate, fmtLongDate, fmtMinutes, fmtTime, fmtWeekday } from "@/lib/format";
@@ -43,7 +43,7 @@ function EmployeeHomeScreen() {
   // Keep the device status in the session current (M4 gate).
   useEffect(() => {
     const s = sessionStore.get();
-    if (today && s && s.deviceStatus !== today.device_status) sessionStore.set({ ...s, deviceStatus: today.device_status });
+    if (today?.device_status && s && s.deviceStatus !== today.device_status) sessionStore.set({ ...s, deviceStatus: today.device_status });
   }, [today]);
 
   // First sign-in: show the location explainer once (M5).
@@ -58,6 +58,8 @@ function EmployeeHomeScreen() {
   const canPunch = presence?.kind === "inside";
   const checkedIn = today.state === "CHECKED_IN";
   const done = today.state === "CHECKED_OUT";
+  // /me/today has no site name; the month list has it for today's row.
+  const checkInSite = monthData?.days.find((d) => d.date === today.date)?.site ?? null;
   const punchType = checkedIn ? "CHECK_OUT" : "CHECK_IN";
   const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "numeric", hourCycle: "h23" }).format(now));
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
@@ -121,7 +123,7 @@ function EmployeeHomeScreen() {
         <KpiCard
           label="This month"
           value={summary ? `${summary.present + summary.late} days` : "–"}
-          sub={summary ? `${summary.late} late · ${summary.absent} absent · ${fmtMinutes(summary.total_worked_minutes)}` : "Loading…"}
+          sub={summary ? `${summary.late} late · ${summary.absent} absent · ${fmtMinutes(summary.total_minutes)}` : "Loading…"}
           icon={<CalendarCheck2 size={18} />}
           tone="purple"
         />
@@ -205,9 +207,9 @@ function EmployeeHomeScreen() {
                         ? `Click the button to take your selfie and ${checkedIn ? "check out" : "check in"}.`
                         : "The button turns on when you are inside your site.")}
                   </p>
-                  {today.check_in_site && (
+                  {checkInSite && (
                     <p className="mt-2 flex items-center justify-center gap-1.5 text-[12.5px] text-muted sm:justify-start">
-                      <MapPin size={14} /> {today.check_in_site.name}
+                      <MapPin size={14} /> {checkInSite}
                     </p>
                   )}
                 </div>

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Hourglass, Loader2, LogOut, RefreshCcw } from "lucide-react";
 
 import { Button } from "@/components/shared/ui";
-import { getToday } from "@/lib/user-portal/mock-api";
+import { getToday } from "@/lib/user-portal/api";
 import { logoutEmployee } from "@/lib/user-portal/auth";
 import { describeBrowser, getDeviceUid, sessionStore } from "@/lib/user-portal/store";
 import { EmployeeGate } from "@/components/user-portal/EmployeeShell";
@@ -31,7 +31,7 @@ function DevicePendingPageScreen() {
     setMsg(null);
     const t = await getToday();
     const s = sessionStore.get();
-    if (s) sessionStore.set({ ...s, deviceStatus: t.device_status });
+    if (s && t.device_status) sessionStore.set({ ...s, deviceStatus: t.device_status });
     if (t.device_status === "APPROVED") return router.replace(s?.locationIntroSeen ? "/me" : "/me/location");
     setMsg("Still waiting for approval. Try again in a little while.");
     setBusy(false);

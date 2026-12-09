@@ -27,8 +27,8 @@ import { Button, Card, CardHeader, KeyValue } from "@/components/shared/ui";
 import { cn } from "@/lib/cn";
 import type { MeTodayResponse, PunchResponse } from "@/lib/api";
 import { getFreshFix, type LocationState } from "@/lib/user-portal/location";
-import { ApiError, clientEvent, getToday, punch } from "@/lib/user-portal/mock-api";
-import { DEMO_MODE, fmtHm, sessionStore } from "@/lib/user-portal/store";
+import { ApiError, clientEvent, getToday, punch } from "@/lib/user-portal/api";
+import { fmtHm } from "@/lib/user-portal/store";
 import { fmtMinutes, fmtTime } from "@/lib/format";
 import { EmployeeGate } from "@/components/user-portal/EmployeeShell";
 
@@ -140,42 +140,13 @@ function PunchPageScreen() {
     );
   }
 
-  /** Demo only: a generated placeholder photo when this computer has no camera. */
-  function demoSelfie() {
-    const canvas = document.createElement("canvas");
-    canvas.width = MAX_W;
-    canvas.height = 960;
-    const ctx = canvas.getContext("2d")!;
-    const g = ctx.createLinearGradient(0, 0, 0, 960);
-    g.addColorStop(0, "#dbe6f8");
-    g.addColorStop(1, "#b9cbea");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, MAX_W, 960);
-    ctx.fillStyle = "#2864c5";
-    ctx.beginPath();
-    ctx.arc(360, 400, 150, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(360, 900, 280, 260, 0, Math.PI, 0);
-    ctx.fill();
-    ctx.fillStyle = "#fff";
-    ctx.font = "600 110px sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    const s = sessionStore.get();
-    ctx.fillText((s?.fullName ?? "Me").split(" ").map((p) => p[0]).join("").slice(0, 2), 360, 405);
-    ctx.font = "500 30px sans-serif";
-    ctx.fillStyle = "#173b75";
-    ctx.fillText("DEMO SELFIE", 360, 120);
-    canvas.toBlob((blob) => blob && setPhase({ step: "preview", blob, url: URL.createObjectURL(blob) }), "image/jpeg", QUALITY);
-  }
 
   async function submit(blob: Blob, url: string) {
     if (!today) return;
     setPhase({ step: "submitting", stage: "location", blob, url });
     let fix;
     try {
-      fix = await getFreshFix(today.sites);
+      fix = await getFreshFix();
     } catch (e) {
       const st = e as LocationState;
       const event = st.kind === "denied" ? "PERMISSION_DENIED" : "LOCATION_OFF";
@@ -270,11 +241,6 @@ function PunchPageScreen() {
                 }}>
                 <RefreshCcw size={16} /> Try again
               </Button>
-              {DEMO_MODE && (
-                <button type="button" onClick={demoSelfie} className="mt-3 text-[13px] font-medium text-[#9cc0ff] hover:underline">
-                  Demo: use a placeholder selfie
-                </button>
-              )}
             </div>
           ) : (
             <>
@@ -408,8 +374,10 @@ function SuccessView({ res, onDone }: { res: PunchResponse; onDone: () => void }
       <p className="mt-6 text-[13px] font-semibold uppercase tracking-[0.12em] text-success">{isIn ? "Checked in" : "Checked out"}</p>
       <p className="mt-2 text-[40px] font-semibold leading-none tracking-tight text-ink">{fmtTime(res.server_time)}</p>
       <div className="mt-6 w-full max-w-[340px] divide-y divide-line rounded-[16px] border border-line bg-white text-left text-[14px] shadow-[var(--shadow-card)]">
-        <Row icon={<MapPin size={16} />} label="Site" value={res.site.name} />
-        <Row icon={<Navigation size={16} />} label="Distance from site" value={`${Math.round(res.distance_from_site_m)} m`} />
+        <Row icon={<MapPin size={16} />} label="Site" value={res.site?.name ?? "–"} />
+        {res.distance_from_site_m != null && (
+          <Row icon={<Navigation size={16} />} label="Distance from site" value={`${Math.round(res.distance_from_site_m)} m`} />
+        )}
         {isIn ? (
           <Row
             icon={<Clock3 size={16} />}

@@ -55,4 +55,4 @@ Pages still read `lib/mock-data.ts`. To connect a page, call the endpoint and ma
 - Web punches always send `is_mocked=false`, `is_rooted=false` and `provider="browser"`, because a browser can't detect fake GPS, root or emulators. The server's accuracy, freshness and geofence checks still apply.
 - `GET /me/today` also returns `check_in_site`, `status`, `late_minutes` and `worked_minutes`, so Home doesn't need a second call.
 - `GET /me/attendance/:date` returns `site`, and `GET /me/profile` returns `date_of_joining` and `device.device_uid`.
-- Until the backend exists, `/me` uses the mock in `src/lib/employee/mock-api.ts`, which follows the BRD 5.1 validation order. Set `NEXT_PUBLIC_USE_MOCK_API=false` to hide the demo controls.
+- The `/me` employee pages call the backend through `src/lib/user-portal/api.ts` (session token plus `X-Device-Id`).
