@@ -42,25 +42,6 @@ export function describeBrowser() {
   return { browser, os, label: `${browser} on ${os}` };
 }
 
-/* ---------- demo controls (mock API only) ---------- */
-
-/** Mock mode until the backend exists. Set NEXT_PUBLIC_USE_MOCK_API=false to call the real API. */
-export const DEMO_MODE = process.env.NEXT_PUBLIC_USE_MOCK_API !== "false";
-
-export type LocationScenario = "inside" | "outside" | "low-accuracy" | "off" | "denied" | "real";
-
-export interface DemoSettings {
-  location: LocationScenario;
-  device: DeviceStatus;
-  enforceShiftWindow: boolean;
-}
-
-export const demoStore = createStore<DemoSettings>("wt.employee.demo", {
-  location: "inside",
-  device: "APPROVED",
-  enforceShiftWindow: false,
-});
-
 /* ---------- clock (Asia/Kolkata business timezone) ---------- */
 
 const ymdFmt = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -87,6 +68,6 @@ export function fmtHm(hm: string) {
   return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 }
 
-/** Bumped by the demo panel so open pages refetch from the mock API. */
+/** Bump to make open employee pages refetch. */
 export const refreshStore = createStore<{ n: number }>("wt.employee.refresh", { n: 0 });
 export const bumpRefresh = () => refreshStore.set((s) => ({ n: (s?.n ?? 0) + 1 }));

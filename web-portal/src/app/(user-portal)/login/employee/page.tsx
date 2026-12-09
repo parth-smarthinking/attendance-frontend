@@ -9,8 +9,7 @@ import { AuthShell, OtpBoxes } from "@/components/shared/auth/AuthShell";
 import { Button } from "@/components/shared/ui";
 import { authErrorMessage } from "@/lib/api";
 import { sendOtp, startEmployeeSession, verifyOtp, WEB_APP_VERSION } from "@/lib/user-portal/auth";
-import { DEMO_OTP, DEMO_PHONE } from "@/lib/user-portal/mock-api";
-import { DEMO_MODE, describeBrowser, getDeviceUid } from "@/lib/user-portal/store";
+import { describeBrowser, getDeviceUid } from "@/lib/user-portal/store";
 
 /** M2 + M3 — Employee login: mobile number, then a 6-digit SMS OTP (AUTH-01…04). No password. */
 export default function EmployeeLoginPage() {
@@ -122,15 +121,6 @@ export default function EmployeeLoginPage() {
             {busy && <Loader2 size={18} className="animate-spin" />} Send OTP
           </Button>
 
-          {DEMO_MODE && (
-            <p className="mt-6 rounded-[var(--radius-control)] bg-porcelain px-3 py-2.5 text-[12.5px] text-muted">
-              <span className="font-semibold text-ink">Demo:</span> use{" "}
-              <button type="button" onClick={() => setDigits(DEMO_PHONE.slice(3))} className="font-medium text-primary hover:underline">
-                {DEMO_PHONE.slice(3)}
-              </button>{" "}
-              (or any active employee&apos;s number) and OTP <span className="font-medium text-ink">{DEMO_OTP}</span>.
-            </p>
-          )}
         </form>
       ) : (
         <form onSubmit={submitOtp} noValidate>

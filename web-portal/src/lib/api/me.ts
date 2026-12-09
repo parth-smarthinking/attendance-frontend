@@ -21,7 +21,7 @@ import type {
 
 /* ---------- GET /me/today  (M6 Home) ---------- */
 
-export type TodayState = "NOT_CHECKED_IN" | "CHECKED_IN" | "CHECKED_OUT" | "WEEK_OFF" | "HOLIDAY";
+export type TodayState = "NOT_CHECKED_IN" | "CHECKED_IN" | "CHECKED_OUT" | "WEEK_OFF" | "HOLIDAY" | "ON_LEAVE";
 
 export interface MeSiteGeofence {
   id: Id;
@@ -32,24 +32,40 @@ export interface MeSiteGeofence {
   polygon: LatLngDto[] | null;
   /** Per-site override of max_accuracy_m (SITE-04). */
   max_accuracy_m?: number | null;
+  code?: string;
+  is_primary?: boolean;
+  timezone?: string;
+  allowed_from?: TimeOfDay | null;
+  allowed_to?: TimeOfDay | null;
 }
 
 export interface MeTodayResponse {
+  /** Business date the card is for (yesterday while a night shift is still open). */
   date: IsoDate;
-  shift: { name: string; start: TimeOfDay; end: TimeOfDay; grace_min: number; early_checkin_min?: number } | null;
+  server_time: IsoDateTime;
+  shift: { id: Id; name: string; start: TimeOfDay; end: TimeOfDay; grace_min: number; is_night_shift: boolean } | null;
   is_week_off: boolean;
   holiday: { name: string } | null;
   state: TodayState;
   check_in_at: IsoDateTime | null;
   check_out_at: IsoDateTime | null;
-  /** Assumed: lets Home show today's site and status without a second call. */
-  check_in_site?: SiteRef | null;
-  status?: AttendanceStatus | null;
-  late_minutes?: number;
-  worked_minutes?: number;
+  status: AttendanceStatus | null;
+  late_minutes: number;
+  worked_minutes: number;
+  break_minutes: number;
+  on_break: boolean;
+  /** Assigned active sites, primary first. */
   sites: MeSiteGeofence[];
-  limits: { max_accuracy_m: number; max_location_age_s: number };
-  device_status: DeviceStatus;
+  limits: {
+    max_accuracy_m: number;
+    max_location_age_s: number;
+    strict_accuracy_buffer?: number;
+    ping_interval_min?: number;
+    offline_punch_max_age_h?: number;
+  };
+  app?: { min_app_version: string; privacy_policy_version: string; privacy_policy_url: string | null };
+  /** null when the session has no registered device. */
+  device_status: DeviceStatus | null;
 }
 
 /* ---------- POST /attendance/check-in | /attendance/check-out  (multipart, M7) ---------- */
@@ -88,13 +104,16 @@ export interface CheckInResponse {
   punch_id: Id;
   punch_type: "CHECK_IN";
   server_time: IsoDateTime;
-  site: { id: Id; name: string };
-  distance_from_site_m: number;
+  site: { id: Id; name: string } | null;
+  distance_from_site_m: number | null;
   status: AttendanceStatus;
   late_minutes: number;
+  early_exit_minutes: number;
+  /** null for a check-in. */
+  worked_minutes: number | null;
 }
 
-export interface CheckOutResponse extends Omit<CheckInResponse, "punch_type"> {
+export interface CheckOutResponse extends Omit<CheckInResponse, "punch_type" | "worked_minutes"> {
   punch_type: "CHECK_OUT";
   worked_minutes: number;
 }
@@ -118,13 +137,16 @@ export interface PunchBlockedError {
 
 /* ---------- POST /attendance/client-events  (204) ---------- */
 
-export type ClientEventType = "LOCATION_OFF" | "PERMISSION_DENIED" | "MOCK_LOCATION";
+export type ClientEventType = "LOCATION_OFF" | "PERMISSION_DENIED" | "MOCK_LOCATION" | "DEVICE_COMPROMISED";
 
 export interface ClientEventRequest {
   event: ClientEventType;
-  attempt_type: PunchType;
-  device_time: IsoDateTime;
-  details: Record<string, unknown>;
+  attempt_type: "CHECK_IN" | "CHECK_OUT";
+  device_time?: IsoDateTime;
+  latitude?: number;
+  longitude?: number;
+  accuracy_m?: number;
+  details?: Record<string, unknown>;
 }
 
 /* ---------- GET /me/attendance?month=YYYY-MM  (M8) ---------- */
@@ -133,16 +155,17 @@ export interface MeMonthQuery {
   month: IsoMonth;
 }
 
+/** One recorded day. Days with no record (future days, days before joining) are not returned. */
 export interface MonthDayRow {
   date: IsoDate;
-  /** null for future days */
-  status: AttendanceStatus | null;
+  status: AttendanceStatus;
   check_in_at: IsoDateTime | null;
   check_out_at: IsoDateTime | null;
+  /** Check-in site name. */
+  site: string | null;
   worked_minutes: number;
   late_minutes: number;
   is_auto_checkout: boolean;
-  holiday_name: string | null;
 }
 
 export interface MonthSummary {
@@ -153,7 +176,8 @@ export interface MonthSummary {
   missed_checkout: number;
   week_off: number;
   holiday: number;
-  total_worked_minutes: number;
+  on_leave: number;
+  total_minutes: number;
 }
 
 export interface MonthAttendanceResponse {
@@ -167,19 +191,33 @@ export interface MonthAttendanceResponse {
 export interface MyPunch {
   id: Id;
   punch_type: PunchType;
-  source: "MOBILE" | "AUTO" | "MANUAL";
+  source: string;
+  is_offline: boolean;
+  synced_at: IsoDateTime | null;
   server_time: IsoDateTime;
   site: SiteRef | null;
-  distance_from_site_m: number | null;
-  accuracy_m: number | null;
-  selfie_url: string | null;
+  /** Private file; open it through GET /files/signed-url. null once retention deleted it. */
+  selfie_key: string | null;
 }
 
-export interface DayDetailResponse extends MonthDayRow {
-  shift: { name: string; start: TimeOfDay; end: TimeOfDay } | null;
-  site: SiteRef | null;
+export interface DayDetailResponse {
+  date: IsoDate;
+  status: AttendanceStatus;
+  shift: { name: string } | null;
+  shift_start_at: IsoDateTime | null;
+  shift_end_at: IsoDateTime | null;
+  check_in_at: IsoDateTime | null;
+  check_out_at: IsoDateTime | null;
+  check_in_site: SiteRef | null;
+  check_out_site: SiteRef | null;
+  worked_minutes: number;
+  break_minutes: number;
+  late_minutes: number;
   early_exit_minutes: number;
+  is_auto_checkout: boolean;
   is_manually_edited: boolean;
+  worked_on_off_day: boolean;
+  remarks: string | null;
   punches: MyPunch[];
 }
 
@@ -194,16 +232,19 @@ export interface PushTokenRequest {
 
 export interface ProfileResponse {
   id: Id;
-  full_name: string;
   employee_code: string;
+  full_name: string;
   phone: string;
   email: string | null;
-  designation: string | null;
+  role: string;
   department: { id: Id; name: string } | null;
   manager: { id: Id; full_name: string } | null;
-  photo_url: string | null;
-  date_of_joining?: IsoDate | null;
-  shift: { name: string; start: TimeOfDay; end: TimeOfDay; week_off_days: number[] } | null;
-  sites: { id: Id; name: string; is_primary: boolean }[];
-  device: { device_uid: string; model: string | null; platform: Platform; status: DeviceStatus } | null;
+  designation: string | null;
+  date_of_joining: IsoDate | null;
+  /** Private file; open it through GET /files/signed-url. */
+  profile_photo_key: string | null;
+  sites: (SiteRef & { is_primary: boolean })[];
+  /** Today's shift; left out when there is none. */
+  shift?: { id: Id; name: string; start: TimeOfDay; end: TimeOfDay; effective_from: IsoDate; week_off_override: number[] | null } | null;
+  device: { id: Id; status: DeviceStatus; model: string | null; platform: Platform; last_seen_at: IsoDateTime | null } | null;
 }

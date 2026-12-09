@@ -11,7 +11,6 @@ import { cn } from "@/lib/cn";
 import { logoutEmployee } from "@/lib/user-portal/auth";
 import { sessionStore, useHydrated } from "@/lib/user-portal/store";
 
-import { DemoPanel } from "./DemoPanel";
 import { useNow } from "./ui";
 
 const NAV = [
@@ -46,7 +45,6 @@ export function EmployeeShell({ children }: { children: ReactNode }) {
     return (
       <div className="min-h-screen bg-porcelain">
         <div className="mx-auto max-w-[520px]">{children}</div>
-        {hydrated && session && <DemoPanel />}
       </div>
     );
   }
@@ -148,7 +146,6 @@ export function EmployeeShell({ children }: { children: ReactNode }) {
         })}
       </nav>
 
-      {hydrated && session && pathname !== "/me/punch" && <DemoPanel />}
     </div>
   );
 }

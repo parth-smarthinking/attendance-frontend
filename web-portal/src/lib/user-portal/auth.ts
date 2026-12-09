@@ -1,14 +1,10 @@
 "use client";
 
 import { createApiClient, toTokenPair, type OtpSendResponse, type OtpVerifyRequest, type OtpVerifyResponse } from "@/lib/api";
-import * as mock from "./mock-api";
-import { DEMO_MODE, getDeviceUid, sessionStore } from "./store";
+import { getDeviceUid, sessionStore } from "./store";
 
 /**
  * Employee sign-in (attendance-backend POST /auth/otp/send + /auth/otp/verify).
- *
- * While NEXT_PUBLIC_USE_MOCK_API is not "false" the employee pages run on demo data, so sign-in
- * uses the mock as well. With the mock off these calls go to the real backend.
  *
  * The browser registers as a WEB device (attendance-backend branch feature/web-login,
  * migration 20261209000000_web_platform). Same approval rules as a phone.
@@ -26,12 +22,10 @@ export const employeeApi = createApiClient({
 });
 
 export function sendOtp(phone: string): Promise<OtpSendResponse> {
-  if (DEMO_MODE) return mock.sendOtp(phone);
   return employeeApi.post<OtpSendResponse>("/auth/otp/send", { phone }, { auth: false });
 }
 
 export function verifyOtp(req: OtpVerifyRequest): Promise<OtpVerifyResponse> {
-  if (DEMO_MODE) return mock.verifyOtp(req);
   return employeeApi.post<OtpVerifyResponse>("/auth/otp/verify", req, { auth: false });
 }
 
@@ -53,8 +47,7 @@ export function startEmployeeSession(res: OtpVerifyResponse, phone: string) {
 export async function logoutEmployee() {
   const s = sessionStore.get();
   try {
-    if (DEMO_MODE) await mock.logout();
-    else if (s?.tokens) await employeeApi.post("/auth/logout", { refresh_token: s.tokens.refreshToken });
+    if (s?.tokens) await employeeApi.post("/auth/logout", { refresh_token: s.tokens.refreshToken });
   } catch {
     /* already invalid on the server */
   } finally {

@@ -7,9 +7,10 @@ import { Briefcase, Building2, CalendarDays, Clock3, Fingerprint, Loader2, LogOu
 import { PageHeader } from "@/components/shared/layout/PageHeader";
 import { Avatar, Badge, Button, Card, CardHeader, KeyValue, Modal } from "@/components/shared/ui";
 import { DeviceBadge } from "@/components/shared/ui/status";
-import { getProfile } from "@/lib/user-portal/mock-api";
+import { SelfieImage } from "@/components/admin-portal/SelfieImage";
+import { getProfile, signedUrl } from "@/lib/user-portal/api";
 import { logoutEmployee } from "@/lib/user-portal/auth";
-import { fmtHm, refreshStore } from "@/lib/user-portal/store";
+import { fmtHm, getDeviceUid, refreshStore } from "@/lib/user-portal/store";
 import { useAsync } from "@/lib/user-portal/use-async";
 import { fmtDate, WEEKDAYS } from "@/lib/format";
 import { EmployeeGate } from "@/components/user-portal/EmployeeShell";
@@ -26,7 +27,7 @@ export default function ProfilePage() {
 function ProfilePageScreen() {
   const router = useRouter();
   const { n } = refreshStore.use();
-  const { data: p } = useAsync(getProfile, [n]);
+  const { data: p, error } = useAsync(getProfile, [n]);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -36,6 +37,7 @@ function ProfilePageScreen() {
     router.replace("/login");
   }
 
+  if (!p && error) return <Card className="p-6 text-center text-[14px] text-danger">{error.message}</Card>;
   if (!p) {
     return (
       <div className="flex justify-center py-20">
@@ -50,7 +52,11 @@ function ProfilePageScreen() {
 
       <div className="grid items-start gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
         <Card className="flex flex-col items-center p-6 text-center">
-          <Avatar name={p.full_name} size={96} className="ring-4 ring-primary-soft" />
+          {p.profile_photo_key ? (
+            <SelfieImage storageKey={p.profile_photo_key} name={p.full_name} size={96} sign={signedUrl} className="rounded-full ring-4 ring-primary-soft" />
+          ) : (
+            <Avatar name={p.full_name} size={96} className="ring-4 ring-primary-soft" />
+          )}
           <h2 className="mt-4 text-[20px] font-semibold tracking-tight">{p.full_name}</h2>
           <p className="text-[13.5px] text-muted">{p.designation}</p>
           <div className="mt-3 flex flex-wrap justify-center gap-2">
@@ -76,7 +82,7 @@ function ProfilePageScreen() {
 
           <Section title="Shift and sites" icon={<Clock3 size={18} />}>
             <Item icon={<Clock3 size={17} />} label="Shift" value={p.shift ? `${p.shift.name} · ${fmtHm(p.shift.start)} – ${fmtHm(p.shift.end)}` : "–"} />
-            <Item icon={<CalendarDays size={17} />} label="Week off" value={p.shift?.week_off_days.map((d) => WEEKDAYS[d]).join(", ") || "–"} />
+            <Item icon={<CalendarDays size={17} />} label="Week off" value={!p.shift ? "–" : p.shift.week_off_override ? p.shift.week_off_override.map((d) => WEEKDAYS[d]).join(", ") || "None" : "As per shift"} />
             <Item
               icon={<MapPin size={17} />}
               label="Sites"
@@ -101,7 +107,7 @@ function ProfilePageScreen() {
           <Section title="This device" icon={<Smartphone size={18} />}>
             <Item icon={<Smartphone size={17} />} label="Device" value={p.device?.model ?? "–"} />
             <Item icon={<ShieldCheck size={17} />} label="Status" value={<DeviceBadge status={p.device?.status ?? null} />} />
-            <Item icon={<Fingerprint size={17} />} label="Device ID" value={<span className="font-mono text-[11.5px]">{p.device?.device_uid.slice(0, 22)}…</span>} />
+            <Item icon={<Fingerprint size={17} />} label="Device ID" value={<span className="font-mono text-[11.5px]">{getDeviceUid().slice(0, 22)}…</span>} />
           </Section>
         </div>
       </div>
