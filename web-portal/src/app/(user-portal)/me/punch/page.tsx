@@ -28,6 +28,7 @@ import { cn } from "@/lib/cn";
 import type { MeTodayResponse, PunchResponse } from "@/lib/api";
 import { getFreshFix, type LocationState } from "@/lib/user-portal/location";
 import { ApiError, clientEvent, getToday, punch } from "@/lib/user-portal/api";
+import { pingSoon } from "@/lib/user-portal/pings";
 import { fmtHm } from "@/lib/user-portal/store";
 import { fmtMinutes, fmtTime } from "@/lib/format";
 import { EmployeeGate } from "@/components/user-portal/EmployeeShell";
@@ -178,6 +179,8 @@ function PunchPageScreen() {
         selfie: blob,
       });
       setPhase({ step: "success", res });
+      // Start (or stop) in-shift pings straight away.
+      pingSoon();
     } catch (e) {
       const err = e instanceof ApiError ? e : new ApiError("NETWORK_ERROR", "Couldn't reach the server. Check your internet and try again.");
       setPhase({ step: "blocked", code: err.code, message: err.message, details: err.details, blob, url });

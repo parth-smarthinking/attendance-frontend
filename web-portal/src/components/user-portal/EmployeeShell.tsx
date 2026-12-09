@@ -1,5 +1,6 @@
 "use client";
 
+import { usePings } from "@/lib/user-portal/pings";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
@@ -35,6 +36,8 @@ export function EmployeeShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const bare = BARE.includes(pathname);
+  // In-shift location pings while any employee page is open (PING-01).
+  usePings(hydrated && !!session && session.deviceStatus === "APPROVED");
 
   async function signOut() {
     await logoutEmployee();

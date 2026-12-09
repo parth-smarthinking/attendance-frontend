@@ -70,7 +70,7 @@ function ProfilePageScreen() {
           <Button variant="secondary" className="mt-5 w-full text-danger hover:bg-danger-soft" onClick={() => setConfirm(true)}>
             <LogOut size={17} /> Log out
           </Button>
-          <p className="mt-3 text-[11.5px] text-subtle">Your location is only read when you check in or out.</p>
+          <p className="mt-3 text-[11.5px] text-subtle">Your location is read when you check in or out, and every 15 minutes while you are checked in.</p>
         </Card>
 
         <div className="grid items-start gap-5 xl:grid-cols-2">
