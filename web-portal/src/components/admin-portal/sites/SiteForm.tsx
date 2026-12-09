@@ -8,7 +8,9 @@ import { Circle as CircleIcon, CircleCheck, Crosshair, Loader2, MapPin as MapPin
 import { GeoMap, distanceM, insidePolygon, type MapFence, type MapPin } from "@/components/shared/map/GeoMap";
 import { Badge, Button, Card, Field, Input, Segmented, Toggle } from "@/components/shared/ui";
 import { cn } from "@/lib/cn";
-import { sites } from "@/lib/mock-data";
+import { createSite, updateSite } from "@/lib/admin-portal/api";
+import { useRefData } from "@/lib/admin-portal/ref-data";
+import { errorMessage, toCreateSiteRequest } from "@/lib/api";
 import type { GeofenceType, LatLng, Site } from "@/lib/types";
 
 import { centroid, distanceToPolygonEdgeM } from "./site-utils";
@@ -20,9 +22,10 @@ type GeoResult = { display_name: string; lat: string; lon: string };
 type Errors = Partial<Record<"code" | "name" | "lat" | "lng" | "radius" | "polygon" | "accuracy" | "window", string>>;
 
 /** W12 — create / edit a site with a circle or polygon geofence. */
-export function SiteForm({ site }: { site?: Site }) {
+export function SiteForm({ site, justCreated = false }: { site?: Site; justCreated?: boolean }) {
   const router = useRouter();
   const isEdit = !!site;
+  const { sites } = useRefData();
 
   const [code, setCode] = useState(site?.code ?? "");
   const [name, setName] = useState(site?.name ?? "");
@@ -48,7 +51,9 @@ export function SiteForm({ site }: { site?: Site }) {
   const [searchError, setSearchError] = useState("");
 
   const [errors, setErrors] = useState<Errors>({});
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState(justCreated);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   const center: LatLng | null = useMemo(() => {
     if (fenceType === "POLYGON") return points.length ? centroid(points) : null;
@@ -154,10 +159,38 @@ export function SiteForm({ site }: { site?: Site }) {
     return Object.keys(e).length === 0;
   };
 
-  const onSave = () => {
+  /** POST /sites or PATCH /sites/:id; a new site opens its edit page once saved. */
+  const onSave = async () => {
     setSaved(false);
-    if (!validate()) return;
-    setSaved(true);
+    setSaveError("");
+    if (!validate() || !center) return;
+    setSaving(true);
+    try {
+      const body = toCreateSiteRequest({
+        code: code.trim().toUpperCase(),
+        name: name.trim(),
+        address: address.trim(),
+        geofenceType: fenceType,
+        center,
+        radiusM: fenceType === "CIRCLE" ? radius : null,
+        polygon: fenceType === "POLYGON" ? points : null,
+        maxAccuracyM: accuracy === "" ? null : Number(accuracy),
+        allowedFrom: from || null,
+        allowedTo: to || null,
+        status: active ? "ACTIVE" : "INACTIVE",
+      });
+      if (site) {
+        await updateSite(site.id, body);
+        setSaved(true);
+      } else {
+        const created = await createSite(body);
+        router.replace(`/sites/${created.id}?created=1`);
+      }
+    } catch (e) {
+      setSaveError(errorMessage(e, "Couldn't save the site."));
+    } finally {
+      setSaving(false);
+    }
   };
 
   const switchType = (t: GeofenceType) => {
@@ -237,8 +270,13 @@ export function SiteForm({ site }: { site?: Site }) {
             <div className="flex items-start gap-2 rounded-[var(--radius-control)] border border-success/30 bg-success-soft px-3 py-2.5 text-[13px] text-[#0f7a58]">
               <CircleCheck size={16} className="mt-0.5 shrink-0" />
               <span>
-                Site <b>{name.trim()}</b> {isEdit ? "updated" : "created"} successfully (demo, not persisted).
+                Site <b>{name.trim()}</b> {isEdit ? "updated" : "created"} successfully.
               </span>
+            </div>
+          )}
+          {saveError && (
+            <div role="alert" className="rounded-[var(--radius-control)] border border-danger/30 bg-danger-soft px-3 py-2.5 text-[13px] text-danger">
+              {saveError}
             </div>
           )}
 
@@ -414,7 +452,7 @@ export function SiteForm({ site }: { site?: Site }) {
           <Button variant="secondary" onClick={() => router.push("/sites")}>
             Cancel
           </Button>
-          <Button onClick={onSave}>{isEdit ? "Save changes" : "Save site"}</Button>
+          <Button onClick={onSave} disabled={saving}>{saving ? "Saving…" : isEdit ? "Save changes" : "Save site"}</Button>
         </div>
         {saved && (
           <div className="border-t border-line px-5 py-2.5 text-right text-[13px]">

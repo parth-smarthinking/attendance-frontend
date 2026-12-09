@@ -22,10 +22,13 @@ export interface DeviceDto {
   is_emulator: boolean;
   status: DeviceStatus;
   remark: string | null;
-  approved_by: UserRef | null;
+  approved_by: { id: Id; full_name: string } | null;
   approved_at: IsoDateTime | null;
   last_seen_at: IsoDateTime | null;
-  created_at: IsoDateTime;
+  /** When the device first asked to be registered. */
+  requested_at: IsoDateTime;
+  /** List only: the user's other, currently approved device (approving this one revokes it). */
+  current_approved_device?: { id: Id; model: string | null; platform: Platform } | null;
 }
 
 /* ---------- POST /devices/:id/approve | reject | revoke  (Admin) ---------- */

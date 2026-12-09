@@ -26,8 +26,13 @@ import { ActiveBadge, DeviceBadge } from "@/components/shared/ui/status";
 import { SortTh, nextSort, type SortDir } from "@/components/admin-portal/users/SortTh";
 import { UserStatusModal } from "@/components/admin-portal/users/UserStatusModal";
 import { fmtDateTime, fmtRole } from "@/lib/format";
-import { departments, deptById, shiftById, siteById, sites, userById, users as seedUsers } from "@/lib/mock-data";
-import type { Role, User } from "@/lib/types";
+import { errorNotice, LoadState, PageNotice, type Notice } from "@/components/admin-portal/PageNotice";
+import { activateUser, deactivateUser, downloadFile, listUsers, type UserRow } from "@/lib/admin-portal/api";
+import { useRefData } from "@/lib/admin-portal/ref-data";
+import { useAsync } from "@/lib/use-async";
+import type { Role } from "@/lib/types";
+
+type User = UserRow;
 
 type RoleTab = "all" | "employees" | "managers" | "admins";
 type SortKey = "code" | "name" | "department" | "lastLogin";
@@ -48,7 +53,10 @@ const ROLE_TONE: Record<Role, "navy" | "blue" | "purple" | "grey"> = {
 
 /** W7 — Users list. */
 export default function UsersPage() {
-  const [list, setList] = useState<User[]>(seedUsers);
+  const { data, error, loading, reload } = useAsync(listUsers, []);
+  const list = useMemo(() => data ?? [], [data]);
+  const { departments, sites } = useRefData();
+  const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<RoleTab>("all");
   const [status, setStatus] = useState("");
   const [deptId, setDeptId] = useState("");
@@ -59,9 +67,9 @@ export default function UsersPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [confirm, setConfirm] = useState<User | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice>(null);
 
-  const managers = useMemo(() => seedUsers.filter((u) => u.role === "MANAGER" || u.role === "ADMIN"), []);
+  const managers = useMemo(() => list.filter((u) => u.role === "MANAGER" || u.role === "ADMIN"), [list]);
 
   const base = list.filter(
     (u) =>
@@ -77,7 +85,7 @@ export default function UsersPage() {
     .filter((u) => !TAB_ROLES[tab] || TAB_ROLES[tab]!.includes(u.role))
     .sort((a, b) => {
       const val = (u: User) =>
-        sort.key === "code" ? u.employeeCode : sort.key === "name" ? u.fullName : sort.key === "department" ? (deptById(u.departmentId)?.name ?? "") : (u.lastLoginAt ?? "");
+        sort.key === "code" ? u.employeeCode : sort.key === "name" ? u.fullName : sort.key === "department" ? (u.departmentName ?? "") : (u.lastLoginAt ?? "");
       const r = val(a).localeCompare(val(b));
       return sort.dir === "asc" ? r : -r;
     });
@@ -89,11 +97,34 @@ export default function UsersPage() {
   };
   const onSort = (k: SortKey) => setSort(nextSort(sort, k));
 
-  const toggleStatus = (u: User) => {
-    const next = u.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
-    setList((l) => l.map((x) => (x.id === u.id ? { ...x, status: next } : x)));
-    setNotice(`${u.fullName} was ${next === "ACTIVE" ? "activated" : "deactivated"}.`);
-    setConfirm(null);
+  const toggleStatus = async (u: User) => {
+    const activate = u.status !== "ACTIVE";
+    setBusy(true);
+    try {
+      await (activate ? activateUser(u.id) : deactivateUser(u.id));
+      setNotice({ tone: "success", text: `${u.fullName} was ${activate ? "activated" : "deactivated"}.` });
+      reload();
+    } catch (e) {
+      setNotice(errorNotice(e, "Couldn't change the user's status."));
+    } finally {
+      setBusy(false);
+      setConfirm(null);
+    }
+  };
+
+  const exportList = async () => {
+    try {
+      await downloadFile("/users/export", "users.xlsx", {
+        status: status || undefined,
+        department_id: deptId || undefined,
+        site_id: siteId || undefined,
+        manager_id: managerId || undefined,
+        role: TAB_ROLES[tab]?.length === 1 ? TAB_ROLES[tab]![0] : undefined,
+        search: query || undefined,
+      });
+    } catch (e) {
+      setNotice(errorNotice(e, "Couldn't export the users."));
+    }
   };
 
   const hasFilters = status || deptId || siteId || managerId || query;
@@ -106,7 +137,7 @@ export default function UsersPage() {
         breadcrumbs={[{ label: "Users" }]}
         actions={
           <>
-            <Button variant="secondary">
+            <Button variant="secondary" onClick={exportList}>
               <Download size={16} /> Export
             </Button>
             <LinkButton href="/users/import" variant="secondary">
@@ -174,12 +205,11 @@ export default function UsersPage() {
         <SearchInput value={query} onChange={reset(setQuery)} placeholder="Find people" className="ml-auto w-64" />
       </div>
 
-      {notice && (
-        <div className="mb-4 flex items-center justify-between rounded-[var(--radius-card)] border border-success/30 bg-success-soft px-4 py-2.5 text-[13.5px] text-[#0f7a58]">
-          {notice}
-          <button type="button" className="text-[12.5px] font-medium hover:underline" onClick={() => setNotice(null)}>Dismiss</button>
-        </div>
-      )}
+      <PageNotice notice={notice} onDismiss={() => setNotice(null)} />
+
+      {!data ? (
+        <LoadState loading={loading} error={error} onRetry={reload} label="users" />
+      ) : (
 
       <Card>
         <Table>
@@ -202,7 +232,7 @@ export default function UsersPage() {
           </thead>
           <tbody>
             {pageRows.map((u) => {
-              const siteIds = [u.primarySiteId, ...u.siteIds.filter((s) => s !== u.primarySiteId)];
+              const siteIds = [u.primarySiteId, ...u.siteIds.filter((s) => s !== u.primarySiteId)].filter(Boolean);
               return (
                 <Tr key={u.id}>
                   <Td>
@@ -212,16 +242,16 @@ export default function UsersPage() {
                   <Td className="text-muted">{u.phone}</Td>
                   <Td className="text-muted">{u.email ?? <span className="text-subtle">–</span>}</Td>
                   <Td><Badge tone={ROLE_TONE[u.role]}>{fmtRole(u.role)}</Badge></Td>
-                  <Td className="text-muted">{deptById(u.departmentId)?.name}</Td>
-                  <Td className="text-muted">{userById(u.managerId)?.fullName ?? "–"}</Td>
+                  <Td className="text-muted">{u.departmentName ?? "–"}</Td>
+                  <Td className="text-muted">{u.managerName ?? "–"}</Td>
                   <Td>
                     <div className="flex gap-1">
                       {siteIds.map((id, i) => (
-                        <Badge key={id} tone={i === 0 ? "blue" : "grey"}>{siteById(id)?.name}</Badge>
+                        <Badge key={id} tone={i === 0 ? "blue" : "grey"}>{u.siteNames[u.siteIds.indexOf(id)]}</Badge>
                       ))}
                     </div>
                   </Td>
-                  <Td className="text-muted">{shiftById(u.shiftId)?.name}</Td>
+                  <Td className="text-muted">{u.shiftName ?? "–"}</Td>
                   <Td><DeviceBadge status={u.deviceStatus} /></Td>
                   <Td><ActiveBadge active={u.status === "ACTIVE"} /></Td>
                   <Td className="text-muted">{fmtDateTime(u.lastLoginAt)}</Td>
@@ -274,8 +304,9 @@ export default function UsersPage() {
           </div>
         </div>
       </Card>
+      )}
 
-      <UserStatusModal user={confirm} onClose={() => setConfirm(null)} onConfirm={toggleStatus} />
+      <UserStatusModal user={confirm} onClose={() => setConfirm(null)} onConfirm={toggleStatus} busy={busy} />
     </>
   );
 }

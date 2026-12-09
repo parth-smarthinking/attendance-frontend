@@ -1,18 +1,32 @@
 "use client";
 
 import { MapPinOff } from "lucide-react";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 
 import { PageHeader } from "@/components/shared/layout/PageHeader";
 import { SiteForm } from "@/components/admin-portal/sites/SiteForm";
 import { Card, EmptyState, LinkButton } from "@/components/shared/ui";
 import { ActiveBadge } from "@/components/shared/ui/status";
-import { siteById } from "@/lib/mock-data";
+import { LoadState } from "@/components/admin-portal/PageNotice";
+import { getSite } from "@/lib/admin-portal/api";
+import { isApiError } from "@/lib/api";
+import { useAsync } from "@/lib/use-async";
 
 /** W12 — edit site. */
 export default function EditSitePage() {
   const { id } = useParams<{ id: string }>();
-  const site = siteById(id);
+  const justCreated = useSearchParams().get("created") === "1";
+  const { data: site, error, loading, reload } = useAsync(() => getSite(id), [id]);
+  const notFound = isApiError(error) && (error.code === "NOT_FOUND" || error.code === "VALIDATION_ERROR");
+
+  if (!site && !notFound) {
+    return (
+      <>
+        <PageHeader title="Site" breadcrumbs={[{ label: "Sites", href: "/sites" }, { label: "…" }]} />
+        <LoadState loading={loading} error={error} onRetry={reload} label="the site" />
+      </>
+    );
+  }
 
   if (!site) {
     return (
@@ -38,10 +52,10 @@ export default function EditSitePage() {
             {site.name} <ActiveBadge active={site.status === "ACTIVE"} />
           </span>
         }
-        subtitle={`${site.code} · ${site.address}`}
+        subtitle={site.address ? `${site.code} · ${site.address}` : site.code}
         breadcrumbs={[{ label: "Sites", href: "/sites" }, { label: site.name }]}
       />
-      <SiteForm key={site.id} site={site} />
+      <SiteForm key={site.id} site={site} justCreated={justCreated} />
     </>
   );
 }

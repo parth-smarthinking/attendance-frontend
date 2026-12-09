@@ -46,7 +46,7 @@ export const fromSite = (s: SiteDto): Site => ({
   allowedFrom: s.allowed_from,
   allowedTo: s.allowed_to,
   status: s.status,
-  assignedUsers: s.assigned_users_count,
+  assignedUsers: s.assigned_users,
 });
 
 export const fromShift = (s: ShiftDto): Shift => ({
@@ -60,7 +60,7 @@ export const fromShift = (s: ShiftDto): Shift => ({
   fullDayMin: s.full_day_min,
   weekOffDays: s.week_off_days,
   isActive: s.is_active,
-  users: s.users_count,
+  users: s.users ?? 0,
 });
 
 export const fromUser = (u: UserDto): User => {
@@ -97,7 +97,7 @@ export const fromDevice = (d: DeviceDto): Device => ({
   isRooted: d.is_rooted,
   isEmulator: d.is_emulator,
   status: d.status,
-  createdAt: d.created_at,
+  createdAt: d.requested_at,
   lastSeenAt: d.last_seen_at,
   remark: d.remark,
 });
@@ -105,7 +105,7 @@ export const fromDevice = (d: DeviceDto): Device => ({
 export const fromAttendanceDay = (d: AttendanceDayDto): AttendanceDay => ({
   id: d.id,
   userId: d.user.id,
-  date: d.attendance_date,
+  date: d.date,
   shiftId: d.shift?.id ?? "",
   checkInAt: d.check_in_at,
   checkOutAt: d.check_out_at,
@@ -115,11 +115,12 @@ export const fromAttendanceDay = (d: AttendanceDayDto): AttendanceDay => ({
   workedMinutes: d.worked_minutes,
   lateMinutes: d.late_minutes,
   earlyExitMinutes: d.early_exit_minutes,
-  isAutoCheckout: d.is_auto_checkout,
-  isManuallyEdited: d.is_manually_edited,
-  workedOnOffDay: d.worked_on_off_day,
-  checkInPunchId: d.check_in_punch_id,
-  checkOutPunchId: d.check_out_punch_id,
+  isAutoCheckout: d.flags.is_auto_checkout,
+  isManuallyEdited: d.flags.is_manually_edited,
+  workedOnOffDay: d.flags.worked_on_off_day,
+  // The list has no punch ids; the day detail has the punches themselves.
+  checkInPunchId: null,
+  checkOutPunchId: null,
 });
 
 export const fromPunch = (p: PunchDto): Punch => ({
@@ -131,10 +132,10 @@ export const fromPunch = (p: PunchDto): Punch => ({
   serverTime: p.server_time,
   deviceTime: p.device_time,
   siteId: p.site?.id ?? null,
-  location: p.location,
+  location: p.latitude != null && p.longitude != null ? { lat: p.latitude, lng: p.longitude } : null,
   accuracyM: p.accuracy_m,
   distanceFromSiteM: p.distance_from_site_m,
-  deviceId: p.device?.id ?? null,
+  deviceId: null,
   timeMismatch: p.time_mismatch,
   review: p.review_status,
 });
@@ -145,7 +146,7 @@ export const fromBlockedAttempt = (b: BlockedAttemptDto): BlockedAttempt => ({
   attemptType: b.attempt_type,
   reason: b.reason,
   serverTime: b.server_time,
-  location: b.location,
+  location: b.latitude != null && b.longitude != null ? { lat: b.latitude, lng: b.longitude } : null,
   accuracyM: b.accuracy_m,
   nearestSiteId: b.nearest_site?.id ?? null,
   distanceFromSiteM: b.distance_from_site_m,
@@ -154,29 +155,31 @@ export const fromBlockedAttempt = (b: BlockedAttemptDto): BlockedAttempt => ({
   isMocked: b.is_mocked ?? false,
   isRooted: b.is_rooted ?? false,
   source: b.source,
-  details: b.details,
+  details: b.details ?? {},
 });
 
 export const fromHoliday = (h: HolidayDto): Holiday => ({
   id: h.id,
   date: h.holiday_date,
   name: h.name,
-  siteId: h.site?.id ?? null,
+  siteId: h.site_id,
   isOptional: h.is_optional,
 });
 
 export const fromAuditLog = (a: AuditLogDto): AuditLog => ({
-  id: a.id,
+  id: Number(a.id),
   createdAt: a.created_at,
   actorId: a.actor?.id ?? null,
+  actorName: a.actor?.full_name ?? null,
+  actorRole: a.actor_role,
   action: a.action,
   entityType: a.entity_type,
   entityId: a.entity_id ?? "",
-  entityLabel: a.entity_label ?? `${a.entity_type} ${a.entity_id ?? ""}`.trim(),
+  entityLabel: `${a.entity_type} ${a.entity_id ?? ""}`.trim(),
   reason: a.reason,
   ipAddress: a.ip_address ?? "",
-  before: a.before_data,
-  after: a.after_data,
+  before: a.before,
+  after: a.after,
 });
 
 /** Group and unit are display-only, so they live here rather than in the API. */
@@ -193,28 +196,37 @@ const SETTING_META: Record<SettingKey, Pick<Setting, "group" | "unit">> = {
   otp_expiry_s: { group: "Security", unit: "s" },
   otp_max_attempts: { group: "Security" },
   timezone: { group: "General" },
+  min_app_version: { group: "App" },
+  privacy_policy_url: { group: "App" },
+  privacy_policy_version: { group: "App" },
 };
+
+/** Settings the portal shows; the API also returns Phase 2 keys. */
+export const isPortalSetting = (s: { key: string }): s is SettingDto => s.key in SETTING_META;
 
 export const fromSetting = (s: SettingDto): Setting => ({
   key: s.key,
   value: s.value,
   description: s.description ?? "",
   ...(SETTING_META[s.key] ?? { group: "General" }),
+  defaultValue: s.default,
+  updatedAt: s.updated_at,
+  updatedBy: s.updated_by?.full_name ?? null,
 });
 
 /* ====================== UI → API ====================== */
 
-export const toCreateSiteRequest = (s: Omit<Site, "id" | "status" | "assignedUsers">): CreateSiteRequest => ({
+/** Sends only the geometry for the chosen fence type: CIRCLE center + radius, or POLYGON points. */
+export const toCreateSiteRequest = (s: Omit<Site, "id" | "assignedUsers">): CreateSiteRequest => ({
   code: s.code,
   name: s.name,
   address: s.address || null,
   geofence_type: s.geofenceType,
-  center: s.center,
-  radius_m: s.geofenceType === "CIRCLE" ? s.radiusM : null,
-  polygon: s.geofenceType === "POLYGON" ? s.polygon : null,
+  ...(s.geofenceType === "CIRCLE" ? { center: s.center, radius_m: s.radiusM } : { polygon: s.polygon }),
   max_accuracy_m: s.maxAccuracyM,
   allowed_from: s.allowedFrom,
   allowed_to: s.allowedTo,
+  status: s.status,
 });
 
 export const toCreateShiftRequest = (
@@ -229,7 +241,6 @@ export const toCreateShiftRequest = (
   full_day_min: s.fullDayMin,
   early_checkin_min: earlyCheckinMin,
   week_off_days: s.weekOffDays,
-  is_active: s.isActive,
 });
 
 export const toCreateHolidayRequest = (h: Omit<Holiday, "id">): CreateHolidayRequest => ({
@@ -259,14 +270,14 @@ export const toCreateUserRequest = (
   is_attendance_tracked: u.isAttendanceTracked,
 });
 
-/** Only send fields that changed, plus the mandatory reason. */
+/** Only send what changed, plus the mandatory reason. Times can be set, not cleared. */
 export const toAttendanceEditRequest = (
   before: AttendanceDay,
   after: Pick<AttendanceDay, "checkInAt" | "checkOutAt" | "status">,
   reason: string,
 ): AttendanceEditRequest => ({
-  ...(after.checkInAt !== before.checkInAt && { check_in_at: after.checkInAt }),
-  ...(after.checkOutAt !== before.checkOutAt && { check_out_at: after.checkOutAt }),
-  ...(after.status !== before.status && { status: after.status }),
+  ...(after.checkInAt && after.checkInAt !== before.checkInAt ? { check_in_at: after.checkInAt } : {}),
+  ...(after.checkOutAt && after.checkOutAt !== before.checkOutAt ? { check_out_at: after.checkOutAt } : {}),
+  ...(after.status !== before.status ? { status: after.status } : {}),
   reason,
 });

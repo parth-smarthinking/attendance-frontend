@@ -28,13 +28,17 @@ import {
 import { ActiveBadge } from "@/components/shared/ui/status";
 import { cn } from "@/lib/cn";
 import { WEEKDAYS } from "@/lib/format";
-import { shifts as seedShifts } from "@/lib/mock-data";
+import { createShift, listShifts, updateShift } from "@/lib/admin-portal/api";
+import { toCreateShiftRequest } from "@/lib/api";
+import { useAsync } from "@/lib/use-async";
+import { errorNotice, LoadState, PageNotice, type Notice } from "@/components/admin-portal/PageNotice";
 
 type View = "week" | "list";
 
 /** W13 — Shifts: weekly schedule grid + BRD list, add/edit in a modal. */
 export default function ShiftsPage() {
-  const [list, setList] = useState<ShiftRow[]>(() => seedShifts.map((s) => ({ ...s, earlyCheckInMin: null })));
+  const { data, error, loading, reload } = useAsync(listShifts, []);
+  const list = useMemo<ShiftRow[]>(() => data ?? [], [data]);
   const [view, setView] = useState<View>("week");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
@@ -44,7 +48,8 @@ export default function ShiftsPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [formKey, setFormKey] = useState(0);
   const [confirm, setConfirm] = useState<ShiftRow | null>(null);
-  const [banner, setBanner] = useState("");
+  const [notice, setNotice] = useState<Notice>(null);
+  const [busy, setBusy] = useState(false);
 
   const colorOf = useMemo(() => new Map(list.map((s, i) => [s.id, shiftColor(s, i)])), [list]);
 
@@ -62,25 +67,42 @@ export default function ShiftsPage() {
     setFormOpen(true);
   };
 
-  const save = (s: ShiftRow) => {
-    if (editing) {
-      setList((l) => l.map((x) => (x.id === editing.id ? { ...s, id: editing.id } : x)));
-      setBanner(`Shift "${s.name}" updated.`);
-    } else {
-      setList((l) => {
-        const next = Math.max(0, ...l.map((x) => Number(x.id.replace(/\D/g, "")) || 0)) + 1;
-        return [...l, { ...s, id: `sh${next}` }];
-      });
-      setBanner(`Shift "${s.name}" added.`);
+  /** POST /shifts or PATCH /shifts/:id. Rule changes apply from the next business day. */
+  const save = async (s: ShiftRow) => {
+    setBusy(true);
+    try {
+      const body = toCreateShiftRequest(s, s.earlyCheckInMin);
+      if (editing) {
+        await updateShift(editing.id, { ...body, is_active: s.isActive });
+        setNotice({ tone: "success", text: `Shift "${s.name}" updated. Rule changes apply from the next business day.` });
+      } else {
+        const created = await createShift(body);
+        // Create has no is_active field: a shift added as inactive is switched off right after.
+        if (!s.isActive) await updateShift(created.id, { is_active: false });
+        setNotice({ tone: "success", text: `Shift "${s.name}" added.` });
+      }
+      setFormOpen(false);
+      reload();
+    } catch (e) {
+      setNotice(errorNotice(e, "Couldn't save the shift."));
+    } finally {
+      setBusy(false);
     }
-    setFormOpen(false);
   };
 
-  const applyToggle = () => {
+  const applyToggle = async () => {
     if (!confirm) return;
-    setList((l) => l.map((x) => (x.id === confirm.id ? { ...x, isActive: !x.isActive } : x)));
-    setBanner(`Shift "${confirm.name}" ${confirm.isActive ? "deactivated" : "activated"}.`);
-    setConfirm(null);
+    setBusy(true);
+    try {
+      await updateShift(confirm.id, { is_active: !confirm.isActive });
+      setNotice({ tone: "success", text: `Shift "${confirm.name}" ${confirm.isActive ? "deactivated" : "activated"}.` });
+      reload();
+    } catch (e) {
+      setNotice(errorNotice(e, "Couldn't change the shift."));
+    } finally {
+      setBusy(false);
+      setConfirm(null);
+    }
   };
 
   return (
@@ -106,17 +128,12 @@ export default function ShiftsPage() {
         }
       />
 
-      {banner && (
-        <div className="mb-4 flex items-center gap-2 rounded-[var(--radius-control)] border border-success/30 bg-success-soft px-4 py-2.5 text-[13.5px] text-[#0f7a58]">
-          <CircleCheck size={16} />
-          <span className="flex-1">{banner} (demo, not persisted)</span>
-          <IconButton aria-label="Dismiss" onClick={() => setBanner("")} className="h-7 w-7 text-[#0f7a58]">
-            <X size={14} />
-          </IconButton>
-        </div>
-      )}
+      <PageNotice notice={notice} onDismiss={() => setNotice(null)} />
 
-      {view === "week" ? (
+      {!data ? (
+        <LoadState loading={loading} error={error} onRetry={reload} label="shifts" />
+      ) : view === "week" ? (
+
         <Card className="overflow-hidden">
           <CardHeader
             title="Weekly schedule"
@@ -232,7 +249,7 @@ export default function ShiftsPage() {
         </Card>
       )}
 
-      <ShiftFormModal key={formKey} open={formOpen} shift={editing} existing={list} onClose={() => setFormOpen(false)} onSave={save} />
+      <ShiftFormModal key={formKey} open={formOpen} shift={editing} existing={list} onClose={() => setFormOpen(false)} onSave={save} saving={busy} />
 
       <Modal
         open={!!confirm}
@@ -244,7 +261,7 @@ export default function ShiftsPage() {
             <Button variant="secondary" onClick={() => setConfirm(null)}>
               Cancel
             </Button>
-            <Button variant={confirm?.isActive ? "danger" : "success"} onClick={applyToggle}>
+            <Button variant={confirm?.isActive ? "danger" : "success"} onClick={applyToggle} disabled={busy}>
               {confirm?.isActive ? "Deactivate" : "Activate"}
             </Button>
           </>

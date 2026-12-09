@@ -6,18 +6,17 @@ import { Moon } from "lucide-react";
 import { Button, Field, Input, Modal, Toggle } from "@/components/shared/ui";
 import { cn } from "@/lib/cn";
 import { fmtMinutes, WEEKDAYS } from "@/lib/format";
-import { settings } from "@/lib/mock-data";
-import type { Shift } from "@/lib/types";
+import { listSettings } from "@/lib/admin-portal/api";
+import { useAsync } from "@/lib/use-async";
 
 import { isNight, shiftLengthMin } from "./shift-utils";
 
-/** Shift as edited in the portal (adds the optional per-shift early check-in window). */
-export type ShiftRow = Shift & { earlyCheckInMin: number | null };
+import type { ShiftRow } from "@/lib/admin-portal/api";
+
+export type { ShiftRow };
 
 type Errors = Partial<Record<"name" | "start" | "end" | "grace" | "halfDay" | "fullDay" | "early" | "weekOff", string>>;
 
-/** Global default from settings (BRD 5.2: early_checkin_min = 60). */
-const GLOBAL_EARLY_MIN = Number(settings.find((s) => s.key === "early_checkin_min")?.value ?? 60);
 
 /** W13 — add / edit shift form in a modal. Mount with a `key` so it resets per shift. */
 export function ShiftFormModal({
@@ -26,13 +25,18 @@ export function ShiftFormModal({
   existing,
   onClose,
   onSave,
+  saving = false,
 }: {
   open: boolean;
   shift: ShiftRow | null;
   existing: ShiftRow[];
   onClose: () => void;
   onSave: (s: ShiftRow) => void;
+  saving?: boolean;
 }) {
+  // Global default from settings (BRD 5.2: early_checkin_min, 60 unless changed).
+  const { data: settings } = useAsync(listSettings, []);
+  const GLOBAL_EARLY_MIN = Number(settings?.find((s) => s.key === "early_checkin_min")?.value ?? 60);
   const [name, setName] = useState(shift?.name ?? "");
   const [start, setStart] = useState(shift?.start ?? "09:30");
   const [end, setEnd] = useState(shift?.end ?? "18:30");
@@ -60,7 +64,7 @@ export function ShiftFormModal({
     if (!start) e.start = "Start time is required";
     if (!end) e.end = "End time is required";
     if (start && end && start === end) e.end = "End must differ from start";
-    if (!intIn(grace, 0, 120)) e.grace = "0–120 min";
+    if (!intIn(grace, 0, 240)) e.grace = "0–240 min";
     if (!intIn(halfDay, 1, 1440)) e.halfDay = "1–1440 min";
     if (!intIn(fullDay, 1, 1440)) e.fullDay = "1–1440 min";
     else if (intIn(halfDay, 1, 1440) && Number(fullDay) <= Number(halfDay)) e.fullDay = "Must be more than half day";
@@ -98,7 +102,7 @@ export function ShiftFormModal({
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={submit}>{shift ? "Save changes" : "Add shift"}</Button>
+          <Button onClick={submit} disabled={saving}>{saving ? "Saving…" : shift ? "Save changes" : "Add shift"}</Button>
         </>
       }
     >

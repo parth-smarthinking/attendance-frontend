@@ -4,10 +4,11 @@ import { Bell, CircleHelp, Search } from "lucide-react";
 
 import { Avatar } from "@/components/shared/ui";
 import { useCurrentAdmin } from "@/lib/admin-portal/session";
-import { TODAY } from "@/lib/mock-data";
+import { useToday } from "@/lib/today";
 import { fmtLongDate, fmtRole } from "@/lib/format";
 
 export function Topbar() {
+  const TODAY = useToday();
   const admin = useCurrentAdmin();
   return (
     <header className="sticky top-0 z-20 flex h-16 items-center gap-4 border-b border-line bg-white/90 px-6 backdrop-blur">
@@ -20,7 +21,7 @@ export function Topbar() {
         <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-line bg-white px-1.5 text-[11px] text-subtle">⌘K</kbd>
       </div>
       <div className="ml-auto flex items-center gap-1.5">
-        <span className="mr-3 hidden text-[13px] text-muted xl:block">{fmtLongDate(TODAY)}</span>
+        <span className="mr-3 hidden text-[13px] text-muted xl:block">{TODAY ? fmtLongDate(TODAY) : ""}</span>
         <button type="button" aria-label="Help" className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-porcelain">
           <CircleHelp size={19} />
         </button>

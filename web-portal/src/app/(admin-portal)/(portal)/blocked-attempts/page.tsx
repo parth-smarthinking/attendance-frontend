@@ -26,8 +26,13 @@ import { ReasonSummary } from "@/components/admin-portal/attendance/ReasonSummar
 import { addDays, compare, downloadCsv, inRange, istDate } from "@/components/admin-portal/attendance/utils";
 import { cn } from "@/lib/cn";
 import { fmtDate, fmtTime, humanize } from "@/lib/format";
-import { blockedAttempts, siteById, TODAY, userById, users } from "@/lib/mock-data";
-import type { BlockedAttempt, BlockReason } from "@/lib/types";
+import { LoadState } from "@/components/admin-portal/PageNotice";
+import { listBlockedAttempts, listUsers, type BlockedRow } from "@/lib/admin-portal/api";
+import { useToday } from "@/lib/today";
+import { useAsync } from "@/lib/use-async";
+import type { BlockReason } from "@/lib/types";
+
+type BlockedAttempt = BlockedRow;
 
 const ALL_REASONS: BlockReason[] = [
   "LOCATION_OFF",
@@ -48,17 +53,27 @@ const ALL_REASONS: BlockReason[] = [
 type SortKey = "time" | "employee" | "reason";
 const SORT_VALUE: Record<SortKey, (b: BlockedAttempt) => string> = {
   time: (b) => b.serverTime,
-  employee: (b) => userById(b.userId)?.fullName ?? "",
+  employee: (b) => b.user.fullName,
   reason: (b) => b.reason,
 };
 
-const DEFAULT_FROM = addDays(TODAY, -6);
-const trackedUsers = users.filter((u) => u.isAttendanceTracked);
 
 /** W6 — Blocked attempts: punches the server or app refused, with reason summary and details JSON. */
 export default function BlockedAttemptsPage() {
-  const [from, setFrom] = useState(DEFAULT_FROM);
-  const [to, setTo] = useState(TODAY);
+  const TODAY = useToday();
+  const DEFAULT_FROM = TODAY ? addDays(TODAY, -6) : "";
+  const [fromState, setFrom] = useState<string | null>(null);
+  const [toState, setTo] = useState<string | null>(null);
+  const from = fromState ?? DEFAULT_FROM;
+  const to = toState ?? TODAY;
+  // The range is fetched from the server; reason, employee, source and search filter it here.
+  const { data, error, loading, reload } = useAsync(
+    () => (from && to ? listBlockedAttempts({ from, to }) : new Promise<BlockedAttempt[]>(() => {})),
+    [from, to],
+  );
+  const blockedAttempts = useMemo(() => data ?? [], [data]);
+  const { data: allUsers } = useAsync(listUsers, []);
+  const trackedUsers = useMemo(() => (allUsers ?? []).filter((u) => u.isAttendanceTracked), [allUsers]);
   const [query, setQuery] = useState("");
   const [userId, setUserId] = useState("");
   const [reasons, setReasons] = useState<BlockReason[]>([]);
@@ -74,15 +89,14 @@ export default function BlockedAttemptsPage() {
   const scoped = useMemo(() => {
     const q = query.trim().toLowerCase();
     return blockedAttempts.filter((b) => {
-      const u = userById(b.userId);
-      if (!u) return false;
+      const u = b.user;
       if (!inRange(istDate(b.serverTime), from, to)) return false;
       if (userId && b.userId !== userId) return false;
       if (source && b.source !== source) return false;
       if (q && !`${u.fullName} ${u.employeeCode} ${b.deviceUid} ${b.deviceModel}`.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [from, to, userId, source, query]);
+  }, [blockedAttempts, from, to, userId, source, query]);
 
   const counts = useMemo(
     () =>
@@ -118,8 +132,8 @@ export default function BlockedAttemptsPage() {
     setPage(1);
   };
   const reset = () => {
-    setFrom(DEFAULT_FROM);
-    setTo(TODAY);
+    setFrom(null);
+    setTo(null);
     setQuery("");
     setUserId("");
     setReasons([]);
@@ -133,14 +147,14 @@ export default function BlockedAttemptsPage() {
       `blocked_attempts_${from}_${to}.csv`,
       ["Server time", "Employee code", "Employee", "Attempt", "Reason", "Nearest site", "Distance (m)", "Accuracy (m)", "Latitude", "Longitude", "Device UID", "Device model", "Mocked", "Rooted", "Source"],
       list.map((b) => {
-        const u = userById(b.userId)!;
+        const u = b.user;
         return [
           b.serverTime,
           u.employeeCode,
           u.fullName,
           humanize(b.attemptType),
           b.reason,
-          siteById(b.nearestSiteId)?.name,
+          b.nearestSiteName,
           b.distanceFromSiteM,
           b.accuracyM,
           b.location?.lat,
@@ -161,6 +175,8 @@ export default function BlockedAttemptsPage() {
         subtitle="Check-ins and check-outs refused by the app or the server"
         breadcrumbs={[{ label: "Attendance", href: "/attendance" }, { label: "Blocked attempts" }]}
       />
+
+      {!data && <LoadState loading={loading || !TODAY} error={error} onRetry={reload} label="blocked attempts" />}
 
       <ReasonSummary counts={counts} selected={reasons} onToggle={toggleReason} total={scoped.length} />
 
@@ -250,7 +266,7 @@ export default function BlockedAttemptsPage() {
             </thead>
             <tbody>
               {pageRows.map((b) => {
-                const u = userById(b.userId)!;
+                const u = b.user;
                 const on = selected.has(b.id);
                 return (
                   <Tr key={b.id} className={on ? "bg-primary-soft/50 hover:bg-primary-soft/60" : ""}>
@@ -270,7 +286,7 @@ export default function BlockedAttemptsPage() {
                     <Td>
                       <ReasonBadge reason={b.reason} />
                     </Td>
-                    <Td className="text-muted">{siteById(b.nearestSiteId)?.name ?? "–"}</Td>
+                    <Td className="text-muted">{b.nearestSiteName ?? "–"}</Td>
                     <Td>{b.distanceFromSiteM != null ? b.distanceFromSiteM.toLocaleString("en-IN") : "–"}</Td>
                     <Td>{b.accuracyM ?? "–"}</Td>
                     <Td>{b.location ? <MapLink lat={b.location.lat} lng={b.location.lng} /> : <span className="text-subtle">–</span>}</Td>
@@ -302,7 +318,7 @@ export default function BlockedAttemptsPage() {
         onClose={() => setDetail(null)}
         width={600}
         title="Blocked attempt details"
-        subtitle={detail ? `${userById(detail.userId)?.fullName} · ${fmtTime(detail.serverTime)}, ${fmtDate(istDate(detail.serverTime))}` : undefined}
+        subtitle={detail ? `${detail.user.fullName} · ${fmtTime(detail.serverTime)}, ${fmtDate(istDate(detail.serverTime))}` : undefined}
         footer={<Button variant="secondary" onClick={() => setDetail(null)}>Close</Button>}
       >
         {detail && (

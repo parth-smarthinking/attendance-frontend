@@ -1,6 +1,6 @@
 /** Shift payloads (BRD 7.5). Used by W14 Shifts and the shift form. */
 
-import type { Id, IsoDateTime, ListQuery, TimeOfDay } from "./common";
+import type { Id, ListQuery, TimeOfDay } from "./common";
 
 /* ---------- GET /shifts ---------- */
 
@@ -23,9 +23,8 @@ export interface ShiftDto {
   /** 0 = Sunday … 6 = Saturday */
   week_off_days: number[];
   is_active: boolean;
-  users_count: number;
-  created_at: IsoDateTime;
-  updated_at: IsoDateTime;
+  /** Users on this shift today. List only. */
+  users?: number;
 }
 
 /* ---------- POST /shifts ---------- */
@@ -39,11 +38,10 @@ export interface CreateShiftRequest {
   full_day_min: number;
   early_checkin_min: number | null;
   week_off_days: number[];
-  is_active?: boolean;
 }
 export type CreateShiftResponse = ShiftDto;
 
 /* ---------- PATCH /shifts/:id  (applies to future days only) ---------- */
 
-export type UpdateShiftRequest = Partial<CreateShiftRequest>;
+export type UpdateShiftRequest = Partial<CreateShiftRequest> & { is_active?: boolean };
 export type UpdateShiftResponse = ShiftDto;

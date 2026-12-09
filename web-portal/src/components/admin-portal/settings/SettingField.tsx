@@ -20,6 +20,9 @@ export type SettingValue = Setting["value"];
 
 /** Validation for one value; returns an error message or null. */
 export function validateSetting(s: Setting, raw: SettingValue): string | null {
+  if (s.key === "min_app_version" && !/^\d+\.\d+\.\d+$/.test(String(raw))) return "Use the form 1.2.3";
+  if (s.key === "privacy_policy_url" && raw !== "" && !/^https:\/\/\S+$/.test(String(raw))) return "Must be an https:// link, or blank";
+  if (s.key === "privacy_policy_version" && !String(raw).trim()) return "Required";
   if (typeof s.value !== "number") return null;
   if (raw === "" || raw === null || Number.isNaN(Number(raw))) return "Enter a number";
   if (!Number.isInteger(Number(raw))) return "Whole numbers only";
@@ -70,6 +73,19 @@ export function SettingField({
             <option key={tz} value={tz}>{tz}</option>
           ))}
         </Select>
+      </Field>
+    );
+  }
+
+  if (typeof setting.value === "string") {
+    return (
+      <Field label={label} hint={setting.description} error={error}>
+        <Input
+          value={String(value)}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.value)}
+          className={cn(error && "border-danger focus:border-danger focus:ring-danger/15")}
+        />
       </Field>
     );
   }

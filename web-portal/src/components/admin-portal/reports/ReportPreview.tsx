@@ -52,7 +52,8 @@ export function ReportPreview({
 }) {
   const letters = new Set(result.letterColumns ?? []);
   const compact = letters.size > 0;
-  const pageRows = result.rows.slice((page - 1) * pageSize, page * pageSize);
+  // The server already paged the rows.
+  const pageRows = result.rows;
 
   return (
     <>
@@ -60,7 +61,7 @@ export function ReportPreview({
         <thead>
           <tr>
             {result.columns.map((c, i) => (
-              <Th key={c} className={cn(letters.has(i) && "px-1 text-center", compact && i < 3 && "px-3")}>
+              <Th key={`${i}-${c}`} className={cn(letters.has(i) && "px-1 text-center", compact && i < 3 && "px-3")}>
                 {c}
               </Th>
             ))}
@@ -103,7 +104,7 @@ export function ReportPreview({
           )}
         </tbody>
       </Table>
-      <Pagination page={page} pageSize={pageSize} total={result.rows.length} onPage={onPage} />
+      <Pagination page={page} pageSize={pageSize} total={result.total} onPage={onPage} />
     </>
   );
 }

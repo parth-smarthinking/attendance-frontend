@@ -2,8 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { WEEKDAYS } from "@/lib/format";
-import { siteById } from "@/lib/mock-data";
-import type { Holiday } from "@/lib/types";
+import type { HolidayRow as Holiday } from "@/lib/admin-portal/api";
 
 import { monthGrid } from "./calendar-utils";
 
@@ -69,7 +68,7 @@ export function HolidayCalendar({
                   <button
                     key={h.id}
                     type="button"
-                    title={`${h.name} · ${h.siteId ? siteById(h.siteId)?.name : "All sites"}${h.isOptional ? " · Optional" : ""}`}
+                    title={`${h.name} · ${h.siteId ? h.siteName : "All sites"}${h.isOptional ? " · Optional" : ""}`}
                     onClick={(e) => {
                       e.stopPropagation();
                       onHolidayClick(h);

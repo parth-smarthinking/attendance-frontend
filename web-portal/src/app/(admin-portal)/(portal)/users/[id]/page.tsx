@@ -1,18 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useMemo, useState } from "react";
 import { ArrowLeft, CalendarDays, Mail, MapPin, Phone, Power, Smartphone, UserX } from "lucide-react";
 
 import { PageHeader } from "@/components/shared/layout/PageHeader";
 import { Avatar, Badge, Button, Card, CardHeader, EmptyState, LinkButton, Table, Tabs, Td, Th, Tr } from "@/components/shared/ui";
 import { ActiveBadge, DeviceBadge, StatusBadge } from "@/components/shared/ui/status";
-import { UserForm, type UserFormValues } from "@/components/admin-portal/users/UserForm";
+import { UserForm } from "@/components/admin-portal/users/UserForm";
+import { errorNotice, LoadState, PageNotice, type Notice } from "@/components/admin-portal/PageNotice";
 import { UserStatusModal } from "@/components/admin-portal/users/UserStatusModal";
 import { fmtDate, fmtDateOfIso, fmtDateTime, fmtMinutes, fmtPlatform, fmtRole, fmtTime, fmtWeekday } from "@/lib/format";
-import { attendanceDays, deptById, devices, shiftById, siteById, userById } from "@/lib/mock-data";
-import type { User } from "@/lib/types";
+import { activateUser, deactivateUser, getUser, toUserRow } from "@/lib/admin-portal/api";
+import { isApiError, type UserDetailDto } from "@/lib/api";
+import { useAsync } from "@/lib/use-async";
 
 type Tab = "profile" | "history" | "devices" | "attendance";
 
@@ -20,21 +22,22 @@ interface HistoryRow {
   kind: "Site" | "Shift";
   name: string;
   detail: string;
-  from: string;
+  /** Site assignments don't carry dates in the API. */
+  from: string | null;
   to: string | null;
 }
 
-function initialHistory(u: User): HistoryRow[] {
-  const shift = shiftById(u.shiftId);
+/** Shift assignments with dates (newest first), then the sites assigned today. */
+function historyOf(u: UserDetailDto): HistoryRow[] {
   return [
-    ...u.siteIds.map((id) => ({
-      kind: "Site" as const,
-      name: siteById(id)?.name ?? id,
-      detail: id === u.primarySiteId ? "Primary site" : "Additional site",
-      from: u.dateOfJoining,
-      to: null,
+    ...u.shift_history.map((h) => ({
+      kind: "Shift" as const,
+      name: h.shift_name,
+      detail: h.week_off_override ? "Own week offs" : "",
+      from: h.effective_from,
+      to: h.effective_to,
     })),
-    { kind: "Shift", name: shift?.name ?? "–", detail: shift ? `${shift.start}–${shift.end}` : "", from: u.dateOfJoining, to: null },
+    ...u.sites.map((s) => ({ kind: "Site" as const, name: s.name, detail: s.is_primary ? "Primary site" : "Additional site", from: null, to: null })),
   ];
 }
 
@@ -42,11 +45,25 @@ function initialHistory(u: User): HistoryRow[] {
 export default function UserDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const seed = userById(id);
-  const [user, setUser] = useState<User | undefined>(seed);
+  const justCreated = useSearchParams().get("created") === "1";
+  const { data: detail, error, loading, reload } = useAsync(() => getUser(id), [id]);
+  const [fresh, setFresh] = useState<UserDetailDto | null>(null);
+  const current = fresh?.id === id ? fresh : detail;
+  const user = useMemo(() => (current ? toUserRow(current) : undefined), [current]);
   const [tab, setTab] = useState<Tab>("profile");
   const [confirm, setConfirm] = useState(false);
-  const [history, setHistory] = useState<HistoryRow[]>(() => (seed ? initialHistory(seed) : []));
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<Notice>(null);
+  const notFound = isApiError(error) && (error.code === "NOT_FOUND" || error.code === "VALIDATION_ERROR");
+
+  if (!user && !notFound) {
+    return (
+      <>
+        <PageHeader title="User" breadcrumbs={[{ label: "Users", href: "/users" }, { label: "…" }]} />
+        <LoadState loading={loading} error={error} onRetry={reload} label="the user" />
+      </>
+    );
+  }
 
   if (!user) {
     return (
@@ -64,43 +81,23 @@ export default function UserDetailPage() {
     );
   }
 
-  const userDevices = devices.filter((d) => d.userId === user.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const days = attendanceDays.filter((d) => d.userId === user.id).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30);
+  const d = current!;
+  const history = historyOf(d);
+  const userDevices = d.device_history;
+  const days = d.recent_attendance;
   const active = user.status === "ACTIVE";
 
-  const onSaved = (v: UserFormValues) => {
-    const today = v.shiftEffectiveFrom;
-    let h = history;
-    if (v.shiftId !== user.shiftId) {
-      const s = shiftById(v.shiftId);
-      h = [
-        { kind: "Shift", name: s?.name ?? "–", detail: s ? `${s.start}–${s.end}` : "", from: today, to: null },
-        ...h.map((r) => (r.kind === "Shift" && !r.to ? { ...r, to: today } : r)),
-      ];
+  const toggleStatus = async () => {
+    setBusy(true);
+    try {
+      setFresh(await (active ? deactivateUser(user.id) : activateUser(user.id)));
+      setNotice({ tone: "success", text: `${user.fullName} was ${active ? "deactivated" : "activated"}.` });
+    } catch (e) {
+      setNotice(errorNotice(e, "Couldn't change the user's status."));
+    } finally {
+      setBusy(false);
+      setConfirm(false);
     }
-    const added = v.siteIds.filter((s) => !user.siteIds.includes(s));
-    const removed = user.siteIds.filter((s) => !v.siteIds.includes(s));
-    h = [
-      ...added.map((sid) => ({ kind: "Site" as const, name: siteById(sid)?.name ?? sid, detail: sid === v.primarySiteId ? "Primary site" : "Additional site", from: today, to: null })),
-      ...h.map((r) => (r.kind === "Site" && !r.to && removed.some((sid) => siteById(sid)?.name === r.name) ? { ...r, to: today } : r)),
-    ];
-    setHistory(h);
-    setUser({
-      ...user,
-      employeeCode: v.employeeCode,
-      fullName: v.fullName,
-      phone: `+91${v.phone}`,
-      email: v.email || null,
-      role: v.role || user.role,
-      departmentId: v.departmentId,
-      managerId: v.managerId || null,
-      designation: v.designation,
-      dateOfJoining: v.dateOfJoining,
-      siteIds: v.siteIds,
-      primarySiteId: v.primarySiteId,
-      shiftId: v.shiftId,
-      isAttendanceTracked: v.isAttendanceTracked,
-    });
   };
 
   return (
@@ -115,6 +112,8 @@ export default function UserDetailPage() {
         }
       />
 
+      <PageNotice notice={notice} onDismiss={() => setNotice(null)} />
+
       <Card className="mb-6">
         <div className="flex flex-wrap items-center gap-5 px-5 py-5">
           <Avatar name={user.fullName} size={64} />
@@ -126,13 +125,15 @@ export default function UserDetailPage() {
               {!user.isAttendanceTracked && <Badge tone="grey">Not tracked</Badge>}
             </div>
             <p className="mt-0.5 text-[13.5px] text-muted">
-              {user.employeeCode} · {user.designation || "No designation"} · {deptById(user.departmentId)?.name ?? "No department"}
+              {user.employeeCode} · {user.designation || "No designation"} · {user.departmentName ?? "No department"}
             </p>
             <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-muted">
               <span className="flex items-center gap-1.5"><Phone size={14} className="text-subtle" />{user.phone}</span>
               {user.email && <span className="flex items-center gap-1.5"><Mail size={14} className="text-subtle" />{user.email}</span>}
-              <span className="flex items-center gap-1.5"><MapPin size={14} className="text-subtle" />{siteById(user.primarySiteId)?.name}</span>
-              <span className="flex items-center gap-1.5"><CalendarDays size={14} className="text-subtle" />Joined {fmtDate(user.dateOfJoining)}</span>
+              {d.sites.length > 0 && (
+                <span className="flex items-center gap-1.5"><MapPin size={14} className="text-subtle" />{(d.sites.find((s) => s.is_primary) ?? d.sites[0]).name}</span>
+              )}
+              {user.dateOfJoining && <span className="flex items-center gap-1.5"><CalendarDays size={14} className="text-subtle" />Joined {fmtDate(user.dateOfJoining)}</span>}
             </div>
           </div>
           <div className="text-right text-[13px] text-muted">
@@ -153,7 +154,7 @@ export default function UserDetailPage() {
         />
       </Card>
 
-      {tab === "profile" && <UserForm key={user.id} user={user} onCancel={() => router.push("/users")} onSaved={onSaved} />}
+      {tab === "profile" && <UserForm key={user.id} user={user} justCreated={justCreated} onCancel={() => router.push("/users")} onSaved={setFresh} />}
 
       {tab === "history" && (
         <Card>
@@ -169,12 +170,19 @@ export default function UserDetailPage() {
               </tr>
             </thead>
             <tbody>
+              {!history.length && (
+                <tr>
+                  <Td colSpan={5}>
+                    <EmptyState icon={<MapPin size={28} />} title="No sites or shifts yet" text="Assign them in the Profile tab." />
+                  </Td>
+                </tr>
+              )}
               {history.map((r, i) => (
                 <Tr key={`${r.kind}-${r.name}-${r.from}-${i}`}>
                   <Td><Badge tone={r.kind === "Site" ? "blue" : "purple"}>{r.kind}</Badge></Td>
                   <Td className="font-medium">{r.name}</Td>
                   <Td className="text-muted">{r.detail}</Td>
-                  <Td>{fmtDate(r.from)}</Td>
+                  <Td>{r.from ? fmtDate(r.from) : <span className="text-subtle">–</span>}</Td>
                   <Td>{r.to ? fmtDate(r.to) : <Badge tone="green" dot>Current</Badge>}</Td>
                 </Tr>
               ))}
@@ -206,21 +214,21 @@ export default function UserDetailPage() {
                   <Td>
                     <span className="flex items-center gap-2.5">
                       <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-soft text-primary"><Smartphone size={16} /></span>
-                      <span className="font-medium">{d.model}</span>
+                      <span className="font-medium">{d.model ?? "Unknown device"}</span>
                     </span>
                   </Td>
-                  <Td className="font-mono text-[12.5px] text-muted">{d.deviceUid}</Td>
-                  <Td className="text-muted">{fmtPlatform(d.platform)} {d.osVersion}</Td>
-                  <Td className="text-muted">{d.appVersion}</Td>
+                  <Td className="font-mono text-[12.5px] text-muted">{d.device_uid}</Td>
+                  <Td className="text-muted">{fmtPlatform(d.platform)} {d.os_version ?? ""}</Td>
+                  <Td className="text-muted">{d.app_version ?? "–"}</Td>
                   <Td>
-                    {d.isRooted || d.isEmulator ? (
-                      <Badge tone="red">{d.isRooted ? "Rooted" : "Emulator"}</Badge>
+                    {d.is_rooted || d.is_emulator ? (
+                      <Badge tone="red">{d.is_rooted ? "Rooted" : "Emulator"}</Badge>
                     ) : (
                       <span className="text-subtle">–</span>
                     )}
                   </Td>
-                  <Td className="text-muted">{fmtDateOfIso(d.createdAt)}</Td>
-                  <Td className="text-muted">{fmtDateTime(d.lastSeenAt)}</Td>
+                  <Td className="text-muted">{fmtDateOfIso(d.created_at)}</Td>
+                  <Td className="text-muted">{fmtDateTime(d.last_seen_at)}</Td>
                   <Td><DeviceBadge status={d.status} /></Td>
                   <Td className="text-muted">{d.remark ?? "–"}</Td>
                 </Tr>
@@ -255,18 +263,14 @@ export default function UserDetailPage() {
               {days.map((d) => (
                 <Tr key={d.id}>
                   <Td>
-                    <span className="font-medium">{fmtDate(d.date)}</span>
-                    <span className="ml-2 text-[12px] text-muted">{fmtWeekday(d.date)}</span>
+                    <span className="font-medium">{fmtDate(d.attendance_date)}</span>
+                    <span className="ml-2 text-[12px] text-muted">{fmtWeekday(d.attendance_date)}</span>
                   </Td>
-                  <Td>{fmtTime(d.checkInAt)}</Td>
-                  <Td>
-                    {fmtTime(d.checkOutAt)}
-                    {d.isAutoCheckout && <Badge tone="purple" className="ml-2">Auto</Badge>}
-                  </Td>
-                  <Td>{fmtMinutes(d.workedMinutes)}</Td>
+                  <Td>{fmtTime(d.check_in_at)}</Td>
+                  <Td>{fmtTime(d.check_out_at)}</Td>
+                  <Td>{fmtMinutes(d.worked_minutes)}</Td>
                   <Td>
                     <StatusBadge status={d.status} />
-                    {d.isManuallyEdited && <Badge tone="grey" className="ml-2">Edited</Badge>}
                   </Td>
                   <Td className="text-right">
                     <Link href={`/attendance/${d.id}`} className="text-[13px] font-medium text-primary hover:underline">View day</Link>
@@ -285,14 +289,7 @@ export default function UserDetailPage() {
         </Card>
       )}
 
-      <UserStatusModal
-        user={confirm ? user : null}
-        onClose={() => setConfirm(false)}
-        onConfirm={(u) => {
-          setUser({ ...u, status: u.status === "ACTIVE" ? "INACTIVE" : "ACTIVE" });
-          setConfirm(false);
-        }}
-      />
+      <UserStatusModal user={confirm ? user : null} onClose={() => setConfirm(false)} onConfirm={toggleStatus} busy={busy} />
     </>
   );
 }

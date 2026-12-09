@@ -1,6 +1,6 @@
 /** Settings payloads (BRD 7.8, keys from 5.2). Used by W17 Settings. */
 
-import type { IsoDateTime, UserRef } from "./common";
+import type { IsoDateTime } from "./common";
 
 /** Value type of every setting key. */
 export interface SettingValues {
@@ -16,18 +16,27 @@ export interface SettingValues {
   otp_expiry_s: number;
   otp_max_attempts: number;
   timezone: string;
+  /** Force an app update below this version, e.g. "1.2.0" (NFR-13). */
+  min_app_version: string;
+  /** Public HTTPS link shown on the consent screen; "" = none. */
+  privacy_policy_url: string;
+  /** Raising it asks every user to accept again (NFR-07). */
+  privacy_policy_version: string;
 }
 
 export type SettingKey = keyof SettingValues;
 
-/* ---------- GET /settings ---------- */
+/* ---------- GET /settings  (also returns Phase 2 keys, which the portal ignores) ---------- */
 
 export interface SettingDto<K extends SettingKey = SettingKey> {
   key: K;
   value: SettingValues[K];
+  /** Built-in default, used until the key is first saved. */
+  default: SettingValues[K];
   description: string | null;
-  updated_by: UserRef | null;
-  updated_at: IsoDateTime;
+  updated_by: { id: string; full_name: string } | null;
+  /** null = never changed. */
+  updated_at: IsoDateTime | null;
 }
 
 export type SettingsResponse = SettingDto[];

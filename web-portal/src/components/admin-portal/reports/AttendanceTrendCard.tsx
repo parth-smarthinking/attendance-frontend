@@ -6,16 +6,15 @@ import { BarChart3 } from "lucide-react";
 
 import { Card, CardHeader } from "@/components/shared/ui";
 import { fmtWeekday } from "@/lib/format";
-import { attendanceDays } from "@/lib/mock-data";
-
-import { DATA_DATES } from "./report-defs";
+import type { DayRow } from "@/lib/admin-portal/api";
 
 const pct = (n: number, d: number) => (d ? Math.round((n / d) * 1000) / 10 : 0);
 
 /** Attendance trend for the days that have data, plus a summary strip (attendance, avg hours, absenteeism). */
-export function AttendanceTrendCard() {
+export function AttendanceTrendCard({ dates, days }: { dates: string[]; days: DayRow[] }) {
+  const attendanceDays = days;
   const { data, summary } = useMemo(() => {
-    const data = DATA_DATES.map((date) => {
+    const data = dates.map((date) => {
       const ds = attendanceDays.filter((d) => d.date === date && d.status !== "WEEK_OFF" && d.status !== "HOLIDAY");
       const present = ds.filter((d) => d.checkInAt).length;
       return {
@@ -34,13 +33,13 @@ export function AttendanceTrendCard() {
         absent: pct(scheduled.filter((d) => d.status === "ABSENT").length, scheduled.length),
       },
     };
-  }, []);
+  }, [dates, attendanceDays]);
 
   return (
     <Card>
       <CardHeader
         title="Attendance trends"
-        subtitle={`Last ${DATA_DATES.length} days · % of scheduled employees`}
+        subtitle={`Last ${dates.length} days · % of scheduled employees`}
         icon={<BarChart3 size={18} />}
         actions={
           <div className="flex items-center gap-4 text-[12.5px] text-muted">

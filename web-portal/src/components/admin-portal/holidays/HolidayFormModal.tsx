@@ -4,8 +4,7 @@ import { useState } from "react";
 
 import { Button, Checkbox, Field, Input, Modal, Select } from "@/components/shared/ui";
 import { fmtLongDate } from "@/lib/format";
-import { sites } from "@/lib/mock-data";
-import type { Holiday } from "@/lib/types";
+import type { Holiday, Site } from "@/lib/types";
 
 type Errors = Partial<Record<"date" | "name", string>>;
 
@@ -15,15 +14,19 @@ export function HolidayFormModal({
   holiday,
   defaultDate,
   existing,
+  sites,
   onClose,
   onSave,
+  saving = false,
 }: {
   open: boolean;
   holiday: Holiday | null;
   defaultDate?: string;
   existing: Holiday[];
+  sites: Site[];
   onClose: () => void;
   onSave: (h: Holiday) => void;
+  saving?: boolean;
 }) {
   const [date, setDate] = useState(holiday?.date ?? defaultDate ?? "");
   const [name, setName] = useState(holiday?.name ?? "");
@@ -35,7 +38,7 @@ export function HolidayFormModal({
     const e: Errors = {};
     if (!date) e.date = "Date is required";
     if (!name.trim()) e.name = "Name is required";
-    else if (name.trim().length > 80) e.name = "At most 80 characters";
+    else if (name.trim().length > 100) e.name = "At most 100 characters";
     if (date && existing.some((h) => h.id !== holiday?.id && h.date === date && (h.siteId ?? "") === siteId)) {
       e.date = `A holiday already exists on this date for ${siteId ? "this site" : "all sites"}`;
     }
@@ -55,7 +58,7 @@ export function HolidayFormModal({
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={submit}>{holiday ? "Save changes" : "Add holiday"}</Button>
+          <Button onClick={submit} disabled={saving}>{saving ? "Saving…" : holiday ? "Save changes" : "Add holiday"}</Button>
         </>
       }
     >

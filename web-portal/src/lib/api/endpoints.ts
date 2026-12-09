@@ -95,8 +95,8 @@ export const endpoints = {
     create: post<DataResponse<U.CreateUserResponse>, U.CreateUserRequest>("/users"),
     detail: (id: Id) => get<DataResponse<U.UserDetailDto>>(`/users/${id}`),
     update: (id: Id) => patch<DataResponse<U.UpdateUserResponse>, U.UpdateUserRequest>(`/users/${id}`),
-    deactivate: (id: Id) => post<DataResponse<U.UserStatusChangeResponse>, U.UserStatusChangeRequest>(`/users/${id}/deactivate`),
-    activate: (id: Id) => post<DataResponse<U.UserStatusChangeResponse>, U.UserStatusChangeRequest>(`/users/${id}/activate`),
+    deactivate: (id: Id) => post<DataResponse<U.UserStatusChangeResponse>>(`/users/${id}/deactivate`),
+    activate: (id: Id) => post<DataResponse<U.UserStatusChangeResponse>>(`/users/${id}/activate`),
     replaceSites: (id: Id) => put<DataResponse<U.UserDetailDto>, U.ReplaceUserSitesRequest>(`/users/${id}/sites`),
     assignShift: (id: Id) => post<DataResponse<U.AssignUserShiftResponse>, U.AssignUserShiftRequest>(`/users/${id}/shifts`),
     uploadPhoto: (id: Id) => post<DataResponse<U.UserPhotoResponse>, U.UserPhotoForm>(`/users/${id}/photo`, "multipart"),
@@ -117,7 +117,7 @@ export const endpoints = {
     detail: (id: Id) => get<DataResponse<Si.SiteDto>>(`/sites/${id}`),
     update: (id: Id) => patch<DataResponse<Si.UpdateSiteResponse>, Si.UpdateSiteRequest>(`/sites/${id}`),
     remove: (id: Id) => del(`/sites/${id}`),
-    users: (id: Id) => get<ListResponse<U.SiteUserDto>, { page?: number; limit?: number }>(`/sites/${id}/users`),
+    users: (id: Id) => get<Si.SiteUserDto[]>(`/sites/${id}/users`),
   },
 
   shifts: {
