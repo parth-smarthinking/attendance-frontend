@@ -19,5 +19,8 @@ export * from "./reports";
 export * from "./settings";
 export * from "./audit-logs";
 export * from "./files";
+export * from "./overtime";
+export * from "./alerts";
+export * from "./live-map";
 export * from "./endpoints";
 export * from "./mappers";

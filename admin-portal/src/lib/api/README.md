@@ -31,6 +31,9 @@ Pages still read `lib/mock-data.ts`. To connect a page, call the endpoint and ma
 | W16 Reports | `GET /reports/{daily,muster,late,blocked,punch-audit,payroll}`, `POST /reports/export`, `GET /reports/exports/:id`, `GET /reports/exports`\* |
 | W17 Settings | `GET /settings`, `PATCH /settings` |
 | Audit log | `GET /audit-logs` |
+| Overtime requests (Phase 2) | `GET /overtime-requests`, `POST /overtime-requests/:id/approve`, `POST /overtime-requests/:id/reject` |
+| Alerts (Phase 2) | `GET /alerts`, `POST /alerts/:id/acknowledge`, `POST /alerts/:id/close` |
+| Live map (Phase 2) | `GET /live-map?site_id=&department_id=`, Socket.IO `/live` `ping.received` |
 
 \* Not in the BRD. The screen needs it, so the shape here is a proposal for the backend team to confirm.
 

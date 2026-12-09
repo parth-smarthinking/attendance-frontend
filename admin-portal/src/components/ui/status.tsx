@@ -1,6 +1,6 @@
 "use client";
 
-import type { AttendanceStatus, BlockReason, DeviceStatus, PunchReview } from "@/lib/types";
+import type { AlertSeverity, AlertStatus, AlertType, AttendanceStatus, BlockReason, DeviceStatus, PunchReview, RequestStatus } from "@/lib/types";
 import { humanize } from "@/lib/format";
 
 import { Badge, type Tone } from "./index";
@@ -51,4 +51,46 @@ export function ReasonBadge({ reason }: { reason: BlockReason }) {
 
 export function ActiveBadge({ active }: { active: boolean }) {
   return <Badge tone={active ? "green" : "grey"} dot>{active ? "Active" : "Inactive"}</Badge>;
+}
+
+/** Phase 2 request status (overtime, leave, regularization). */
+const REQUEST_TONE: Record<RequestStatus, Tone> = { PENDING: "amber", APPROVED: "green", REJECTED: "red", CANCELLED: "grey" };
+export function RequestStatusBadge({ status }: { status: RequestStatus }) {
+  return <Badge tone={REQUEST_TONE[status]} dot>{humanize(status)}</Badge>;
+}
+
+/** Phase 2 alerts (BRD ALT-01). */
+export const SEVERITY_META: Record<AlertSeverity, { label: string; tone: Tone; color: string }> = {
+  HIGH: { label: "High", tone: "red", color: "#d94b55" },
+  MEDIUM: { label: "Medium", tone: "amber", color: "#e9a23b" },
+  LOW: { label: "Low", tone: "blue", color: "#2864c5" },
+};
+export function SeverityBadge({ severity }: { severity: AlertSeverity }) {
+  const m = SEVERITY_META[severity];
+  return <Badge tone={m.tone} dot>{m.label}</Badge>;
+}
+
+export const ALERT_TYPE_LABEL: Record<AlertType, string> = {
+  MOCK_LOCATION_ATTEMPT: "Mock location",
+  DEVICE_COMPROMISED: "Device compromised",
+  LEFT_SITE: "Left site",
+  LOCATION_OFF_DURING_SHIFT: "Location off in shift",
+  NEW_DEVICE: "New device",
+  REPEATED_BLOCKS: "Repeated blocks",
+};
+const ALERT_TYPE_TONE: Record<AlertType, Tone> = {
+  MOCK_LOCATION_ATTEMPT: "red",
+  DEVICE_COMPROMISED: "red",
+  REPEATED_BLOCKS: "orange",
+  LEFT_SITE: "amber",
+  LOCATION_OFF_DURING_SHIFT: "purple",
+  NEW_DEVICE: "blue",
+};
+export function AlertTypeBadge({ type }: { type: AlertType }) {
+  return <Badge tone={ALERT_TYPE_TONE[type]}>{ALERT_TYPE_LABEL[type]}</Badge>;
+}
+
+const ALERT_STATUS_TONE: Record<AlertStatus, Tone> = { OPEN: "red", ACKNOWLEDGED: "amber", CLOSED: "grey" };
+export function AlertStatusBadge({ status }: { status: AlertStatus }) {
+  return <Badge tone={ALERT_STATUS_TONE[status]} dot>{humanize(status)}</Badge>;
 }
