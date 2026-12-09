@@ -9,6 +9,7 @@
 
 import type { DataResponse, Id, ListResponse } from "./common";
 import type * as A from "./attendance";
+import type * as Al from "./alerts";
 import type * as Au from "./auth";
 import type * as AL from "./audit-logs";
 import type * as B from "./blocked-attempts";
@@ -17,7 +18,9 @@ import type * as De from "./departments";
 import type * as Dv from "./devices";
 import type * as F from "./files";
 import type * as H from "./holidays";
+import type * as LM from "./live-map";
 import type * as Me from "./me";
+import type * as OT from "./overtime";
 import type * as P from "./punches";
 import type * as R from "./reports";
 import type * as Se from "./settings";
@@ -164,6 +167,23 @@ export const endpoints = {
 
   files: {
     signedUrl: get<DataResponse<F.SignedUrlResponse>, F.SignedUrlQuery>("/files/signed-url"),
+  },
+
+  /** Phase 2 (BRD 9.3) */
+  overtime: {
+    list: get<ListResponse<OT.OvertimeRequestDto>, OT.OvertimeListQuery>("/overtime-requests"),
+    approve: (id: Id) => post<DataResponse<OT.OvertimeDecisionResponse>, OT.OvertimeApproveRequest>(`/overtime-requests/${id}/approve`),
+    reject: (id: Id) => post<DataResponse<OT.OvertimeDecisionResponse>, OT.OvertimeRejectRequest>(`/overtime-requests/${id}/reject`),
+  },
+
+  alerts: {
+    list: get<ListResponse<Al.AlertDto>, Al.AlertListQuery>("/alerts"),
+    acknowledge: (id: Id) => post<DataResponse<Al.AlertActionResponse>, Al.AlertActionRequest>(`/alerts/${id}/acknowledge`),
+    close: (id: Id) => post<DataResponse<Al.AlertActionResponse>, Al.AlertActionRequest>(`/alerts/${id}/close`),
+  },
+
+  liveMap: {
+    list: get<DataResponse<LM.LiveMapResponse>, LM.LiveMapQuery>("/live-map"),
   },
 
   /** Employee self-service (BRD 7.3): web pages under /me and the mobile app. */

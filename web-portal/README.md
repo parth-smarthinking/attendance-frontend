@@ -57,6 +57,9 @@ Missed Checkout purple, Week Off grey, Holiday blue.
 | W15 Reports | `/reports` |
 | W16 Settings | `/settings` |
 | W17 Audit log | `/audit-log` |
+| Phase 2: Live map | `/live-map` |
+| Phase 2: Alerts | `/alerts` |
+| Phase 2: Overtime requests | `/overtime` |
 
 ## User portal pages
 | BRD | Route |

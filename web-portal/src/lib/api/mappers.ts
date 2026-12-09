@@ -5,6 +5,7 @@
  */
 
 import type {
+  Alert,
   AttendanceDay,
   AuditLog,
   BlockedAttempt,
@@ -12,12 +13,15 @@ import type {
   Device,
   Holiday,
   LeaveRequest,
+  LivePosition,
+  OvertimeRequest,
   Punch,
   Setting,
   Shift,
   Site,
   User,
 } from "@/lib/types";
+import type { AlertDto } from "./alerts";
 import type { AttendanceDayDto, AttendanceEditRequest } from "./attendance";
 import type { AuditLogDto } from "./audit-logs";
 import type { BlockedAttemptDto } from "./blocked-attempts";
@@ -25,6 +29,8 @@ import type { DepartmentDto } from "./departments";
 import type { DeviceDto } from "./devices";
 import type { CreateHolidayRequest, HolidayDto } from "./holidays";
 import type { LeaveRequestDto } from "./leaves";
+import type { LiveMapEntryDto } from "./live-map";
+import type { OvertimeRequestDto } from "./overtime";
 import type { PunchDto } from "./punches";
 import type { SettingDto, SettingKey } from "./settings";
 import type { CreateShiftRequest, ShiftDto } from "./shifts";
@@ -158,6 +164,55 @@ export const fromBlockedAttempt = (b: BlockedAttemptDto): BlockedAttempt => ({
   isRooted: b.is_rooted ?? false,
   source: b.source,
   details: b.details ?? {},
+});
+
+export const fromOvertimeRequest = (o: OvertimeRequestDto): OvertimeRequest => ({
+  id: o.id,
+  attendanceDayId: o.attendance_day_id,
+  userId: o.user.id,
+  date: o.attendance_date,
+  shiftId: o.shift?.id ?? "",
+  workedMinutes: o.worked_minutes,
+  overtimeMinutes: o.overtime_minutes,
+  status: o.status,
+  approverId: o.approver?.id ?? null,
+  approverRemark: o.approver_remark,
+  requestedAt: o.created_at,
+  decidedAt: o.decided_at,
+});
+
+export const fromAlert = (a: AlertDto): Alert => ({
+  id: a.id,
+  type: a.alert_type,
+  severity: a.severity,
+  userId: a.user.id,
+  siteId: a.site?.id ?? null,
+  message: a.message,
+  data: a.data,
+  location: typeof a.data.lat === "number" && typeof a.data.lng === "number" ? { lat: a.data.lat, lng: a.data.lng } : null,
+  status: a.status,
+  createdAt: a.created_at,
+  acknowledgedBy: a.acknowledged_by?.id ?? null,
+  acknowledgedAt: a.acknowledged_at,
+  remark: a.remark,
+  closedBy: a.closed_by?.id ?? null,
+  closedAt: a.closed_at ?? null,
+  closeRemark: a.close_remark ?? null,
+});
+
+export const fromLiveMapEntry = (e: LiveMapEntryDto): LivePosition => ({
+  userId: e.user.id,
+  attendanceDayId: e.attendance_day_id,
+  status: e.status,
+  siteId: e.site.id,
+  insideSiteId: e.inside_site?.id ?? null,
+  distanceM: e.distance_from_site_m,
+  position: e.position,
+  accuracyM: e.accuracy_m,
+  lastSeenAt: e.last_seen_at,
+  batteryPct: e.battery_pct,
+  locationEnabled: e.location_enabled,
+  source: e.source,
 });
 
 export const fromHoliday = (h: HolidayDto): Holiday => ({
