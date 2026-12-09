@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+
 import { queryClient } from '@/lib/api/query-client';
 
 export default function RootLayout() {
