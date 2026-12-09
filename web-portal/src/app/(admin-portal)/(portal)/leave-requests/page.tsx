@@ -9,7 +9,7 @@ import { fmtDays, fmtHalfDay } from "@/components/admin-portal/leaves/leave-util
 import { errorNotice, LoadState, PageNotice, type Notice } from "@/components/admin-portal/PageNotice";
 import { PageHeader } from "@/components/shared/layout/PageHeader";
 import { Button, Card, EmptyState, KpiCard, Pagination, PersonCell, SearchInput, Select, Table, Tabs, Td, Th, Tr } from "@/components/shared/ui";
-import { LeaveStatusBadge, LeaveTypeBadge } from "@/components/shared/ui/status";
+import { LeaveStatusBadge } from "@/components/shared/ui/status";
 import {
   coversDay,
   decideLeaveRequest,
@@ -39,7 +39,6 @@ export default function LeaveRequestsPage() {
   const list = useMemo(() => data?.requests ?? [], [data]);
   const [tab, setTab] = useState<Tab>("PENDING");
   const [query, setQuery] = useState("");
-  const [typeId, setTypeId] = useState("");
   const [deptId, setDeptId] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -62,7 +61,6 @@ export default function LeaveRequestsPage() {
   const filtered = list.filter((r) => {
     const q = query.trim().toLowerCase();
     return (
-      (!typeId || r.leaveTypeId === typeId) &&
       (!deptId || r.department?.id === deptId) &&
       (!attachment || (attachment === "with" ? !!r.attachment : !r.attachment)) &&
       // Leave that overlaps the chosen range.
@@ -92,7 +90,7 @@ export default function LeaveRequestsPage() {
       return sort.dir === "asc" ? r : -r;
     });
   const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
-  const filtersActive = !!(typeId || deptId || from || to || attachment || query);
+  const filtersActive = !!(deptId || from || to || attachment || query);
 
   const kpi = {
     pending: list.filter((r) => r.status === "PENDING").length,
@@ -103,7 +101,6 @@ export default function LeaveRequestsPage() {
 
   const reset = () => {
     setQuery("");
-    setTypeId("");
     setDeptId("");
     setFrom("");
     setTo("");
@@ -126,7 +123,7 @@ export default function LeaveRequestsPage() {
       await decideLeaveRequest(request.id, mode, remark, { id: admin.id, name: admin.name });
       setNotice({
         tone: "success",
-        text: `${request.leaveType.name} of ${request.user.fullName} (${fmtDays(request.days)}) was ${mode === "approve" ? "approved" : "rejected"}.`,
+        text: `Leave of ${request.user.fullName} (${fmtDays(request.days)}) was ${mode === "approve" ? "approved" : "rejected"}.`,
       });
       reload();
     } catch (e) {
@@ -168,12 +165,6 @@ export default function LeaveRequestsPage() {
 
         <div className="flex flex-wrap items-center gap-3 border-b border-line bg-[#fafbfd] px-5 py-3">
           <DateRangeInput from={from} to={to} onChange={(f, t) => { setFrom(f); setTo(t); setPage(1); }} />
-          <Select value={typeId} onChange={(e) => p1(setTypeId)(e.target.value)} className="w-48" aria-label="Leave type">
-            <option value="">All leave types</option>
-            {data?.leaveTypes.map((t) => (
-              <option key={t.id} value={t.id}>{t.name} ({t.code})</option>
-            ))}
-          </Select>
           <Select value={deptId} onChange={(e) => p1(setDeptId)(e.target.value)} className="w-48" aria-label="Department">
             <option value="">All departments</option>
             {data?.departments.map((d) => (
@@ -213,7 +204,6 @@ export default function LeaveRequestsPage() {
                   <Th>Emp code</Th>
                   <SortTh label="Name" sortKey="employee" sort={sort} onSort={onSort} />
                   <Th>Department</Th>
-                  <Th>Type</Th>
                   <SortTh label="From" sortKey="from" sort={sort} onSort={onSort} />
                   <Th>To</Th>
                   <SortTh label="Days" sortKey="days" sort={sort} onSort={onSort} />
@@ -236,9 +226,6 @@ export default function LeaveRequestsPage() {
                         <PersonCell name={r.user.fullName} href={`/users/${r.user.id}`} size={30} />
                       </Td>
                       <Td className="text-muted">{r.department?.name ?? "–"}</Td>
-                      <Td>
-                        <LeaveTypeBadge code={r.leaveType.code} name={r.leaveType.name} />
-                      </Td>
                       <Td>{fmtDate(r.fromDate)}</Td>
                       <Td>{fmtDate(r.toDate)}</Td>
                       <Td className="font-medium">{r.days}</Td>
@@ -303,7 +290,7 @@ export default function LeaveRequestsPage() {
                 })}
                 {!pageRows.length && (
                   <tr>
-                    <Td colSpan={14}>
+                    <Td colSpan={13}>
                       <EmptyState
                         icon={<CalendarCheck2 size={28} />}
                         title={tab === "PENDING" && !filtersActive ? "No pending leave requests" : "No leave requests match"}

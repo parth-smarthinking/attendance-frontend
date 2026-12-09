@@ -35,6 +35,7 @@ Pages still read `lib/mock-data.ts`. To connect a page, call the endpoint and ma
 | Alerts (Phase 2) | `GET /alerts`, `POST /alerts/:id/acknowledge`, `POST /alerts/:id/close` |
 | Live map (Phase 2) | `GET /live-map?site_id=&department_id=`, Socket.IO `/live` `ping.received` |
 | W18 Leave requests | `GET /leave-requests`\*, `POST /leave-requests/:id/approve`\*, `POST /leave-requests/:id/reject`\* (payloads in `leaves.ts`; page runs on dummy data in `lib/admin-portal/leave-requests.ts` until the backend has these) |
+| W19 Leave balances | `GET /leave-balances?year=`\*, `POST /leave-balances/adjust`\*, `GET /leave-balances/adjustments?user_id=&year=`\* (payloads in `leaves.ts`; dummy data in `lib/admin-portal/leave-balances.ts`) |
 | **Employee pages (`/me`, payloads in `me.ts`)** | |
 | M2/M3 Employee login | `POST /auth/otp/send`, `POST /auth/otp/verify` (device `platform: "WEB"`) |
 | M4 Device pending | `GET /me/today` (`device_status`) |

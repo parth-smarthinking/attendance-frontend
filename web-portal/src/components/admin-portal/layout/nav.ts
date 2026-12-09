@@ -15,6 +15,7 @@ import {
   Smartphone,
   Timer,
   Users,
+  WalletCards,
   type LucideIcon,
 } from "lucide-react";
 
@@ -57,7 +58,10 @@ export const NAV: { section: string; items: NavItem[] }[] = [
   },
   {
     section: "Leave",
-    items: [{ href: "/leave-requests", label: "Leave Requests", icon: CalendarCheck2, roles: ["SUPER_ADMIN", "ADMIN", "MANAGER"] }],
+    items: [
+      { href: "/leave-requests", label: "Leave Requests", icon: CalendarCheck2, roles: ["SUPER_ADMIN", "ADMIN", "MANAGER"] },
+      { href: "/leave-balances", label: "Leave Balances", icon: WalletCards, roles: ["SUPER_ADMIN", "ADMIN", "MANAGER"] },
+    ],
   },
   {
     section: "Insights",

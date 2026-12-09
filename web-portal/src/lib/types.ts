@@ -295,7 +295,6 @@ export interface LeaveAttachment {
 export interface LeaveRequest {
   id: string;
   userId: string;
-  leaveTypeId: string;
   appliedAt: string;
   fromDate: string;
   toDate: string;
@@ -308,4 +307,30 @@ export interface LeaveRequest {
   approverId: string | null;
   decidedAt: string | null;
   remark: string | null;
+}
+
+/** One employee's leave for a year. balance = opening + credited - used + adjusted. */
+export interface LeaveBalance {
+  userId: string;
+  year: number;
+  opening: number;
+  credited: number;
+  /** Latest monthly credit: month as YYYY-MM. */
+  lastCredit: { month: string; days: number } | null;
+  used: number;
+  adjusted: number;
+  /** HR changes made in the month of lastCredit. */
+  adjustedThisMonth: number;
+  balance: number;
+}
+
+/** A manual change to a leave balance (+ adds days, - deducts). */
+export interface LeaveAdjustment {
+  id: string;
+  userId: string;
+  year: number;
+  days: number;
+  reason: string;
+  adjustedByName: string | null;
+  createdAt: string;
 }

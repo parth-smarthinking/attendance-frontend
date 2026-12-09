@@ -99,14 +99,3 @@ export function AlertStatusBadge({ status }: { status: AlertStatus }) {
 export function LeaveStatusBadge({ status }: { status: LeaveRequestStatus }) {
   return <RequestStatusBadge status={status} />;
 }
-
-/** One colour per leave type code, so a type reads the same on every leave screen. */
-const LEAVE_TYPE_TONE: Record<string, Tone> = { CL: "blue", SL: "purple", EL: "green", CO: "amber", LWP: "grey" };
-export function LeaveTypeBadge({ code, name }: { code: string; name: string }) {
-  return (
-    <Badge tone={LEAVE_TYPE_TONE[code] ?? "navy"} className="gap-1">
-      <span className="font-semibold">{code}</span>
-      <span className="opacity-80">· {name}</span>
-    </Badge>
-  );
-}

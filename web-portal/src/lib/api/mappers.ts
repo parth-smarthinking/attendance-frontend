@@ -12,6 +12,8 @@ import type {
   Department,
   Device,
   Holiday,
+  LeaveAdjustment,
+  LeaveBalance,
   LeaveRequest,
   LivePosition,
   OvertimeRequest,
@@ -28,7 +30,7 @@ import type { BlockedAttemptDto } from "./blocked-attempts";
 import type { DepartmentDto } from "./departments";
 import type { DeviceDto } from "./devices";
 import type { CreateHolidayRequest, HolidayDto } from "./holidays";
-import type { LeaveRequestDto } from "./leaves";
+import type { LeaveAdjustmentDto, LeaveBalanceDto, LeaveRequestDto } from "./leaves";
 import type { LiveMapEntryDto } from "./live-map";
 import type { OvertimeRequestDto } from "./overtime";
 import type { PunchDto } from "./punches";
@@ -226,7 +228,6 @@ export const fromHoliday = (h: HolidayDto): Holiday => ({
 export const fromLeaveRequest = (r: LeaveRequestDto): LeaveRequest => ({
   id: r.id,
   userId: r.user.id,
-  leaveTypeId: r.leave_type.id,
   appliedAt: r.applied_at,
   fromDate: r.from_date,
   toDate: r.to_date,
@@ -356,4 +357,26 @@ export const toAttendanceEditRequest = (
   ...(after.checkOutAt && after.checkOutAt !== before.checkOutAt ? { check_out_at: after.checkOutAt } : {}),
   ...(after.status !== before.status ? { status: after.status } : {}),
   reason,
+});
+
+export const fromLeaveBalance = (b: LeaveBalanceDto): LeaveBalance => ({
+  userId: b.user.id,
+  year: b.year,
+  opening: b.opening,
+  credited: b.credited,
+  lastCredit: b.last_credit,
+  adjustedThisMonth: b.adjusted_this_month,
+  used: b.used,
+  adjusted: b.adjusted,
+  balance: b.balance,
+});
+
+export const fromLeaveAdjustment = (a: LeaveAdjustmentDto): LeaveAdjustment => ({
+  id: a.id,
+  userId: a.user_id,
+  year: a.year,
+  days: a.days,
+  reason: a.reason,
+  adjustedByName: a.adjusted_by?.full_name ?? null,
+  createdAt: a.created_at,
 });

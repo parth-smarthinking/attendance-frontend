@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Check, FileImage, FileText, X } from "lucide-react";
 
 import { Button, Field, KeyValue, Modal, Textarea } from "@/components/shared/ui";
-import { LeaveStatusBadge, LeaveTypeBadge } from "@/components/shared/ui/status";
+import { LeaveStatusBadge } from "@/components/shared/ui/status";
 import type { LeaveDecision, LeaveRequestRow } from "@/lib/admin-portal/leave-requests";
 import { fmtDate, fmtDateTime } from "@/lib/format";
 import type { LeaveAttachment } from "@/lib/types";
@@ -72,12 +72,11 @@ function Body({
   return (
     <>
       <div className="mb-4 rounded-[var(--radius-control)] border border-line px-4 py-1">
-        <KeyValue label="Leave type" value={<LeaveTypeBadge code={r.leaveType.code} name={r.leaveType.name} />} />
         <KeyValue
           label="Dates"
           value={r.fromDate === r.toDate ? fmtDate(r.fromDate) : `${fmtDate(r.fromDate)} – ${fmtDate(r.toDate)}`}
         />
-        <KeyValue label="Days" value={`${fmtDays(r.days)}${r.halfDay ? ` · ${fmtHalfDay(r.halfDay)}` : ""}${r.leaveType.isPaid ? "" : " · unpaid"}`} />
+        <KeyValue label="Days" value={`${fmtDays(r.days)}${r.halfDay ? ` · ${fmtHalfDay(r.halfDay)}` : ""}`} />
         <KeyValue label="Department" value={r.department?.name ?? "–"} />
         <KeyValue label="Applied on" value={fmtDateTime(r.appliedAt)} />
         <KeyValue label="Status" value={<LeaveStatusBadge status={r.status} />} />
