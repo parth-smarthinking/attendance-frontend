@@ -11,6 +11,7 @@ import type {
   Department,
   Device,
   Holiday,
+  LeaveRequest,
   Punch,
   Setting,
   Shift,
@@ -23,6 +24,7 @@ import type { BlockedAttemptDto } from "./blocked-attempts";
 import type { DepartmentDto } from "./departments";
 import type { DeviceDto } from "./devices";
 import type { CreateHolidayRequest, HolidayDto } from "./holidays";
+import type { LeaveRequestDto } from "./leaves";
 import type { PunchDto } from "./punches";
 import type { SettingDto, SettingKey } from "./settings";
 import type { CreateShiftRequest, ShiftDto } from "./shifts";
@@ -164,6 +166,25 @@ export const fromHoliday = (h: HolidayDto): Holiday => ({
   name: h.name,
   siteId: h.site_id,
   isOptional: h.is_optional,
+});
+
+export const fromLeaveRequest = (r: LeaveRequestDto): LeaveRequest => ({
+  id: r.id,
+  userId: r.user.id,
+  leaveTypeId: r.leave_type.id,
+  appliedAt: r.applied_at,
+  fromDate: r.from_date,
+  toDate: r.to_date,
+  days: r.days,
+  halfDay: r.half_day,
+  reason: r.reason,
+  attachment: r.attachment
+    ? { key: r.attachment.key, fileName: r.attachment.file_name, sizeBytes: r.attachment.size_bytes, mimeType: r.attachment.mime_type }
+    : null,
+  status: r.status,
+  approverId: r.approver?.id ?? null,
+  decidedAt: r.decided_at,
+  remark: r.remark,
 });
 
 export const fromAuditLog = (a: AuditLogDto): AuditLog => ({

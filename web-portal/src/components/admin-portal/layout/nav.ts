@@ -1,4 +1,5 @@
 import {
+  CalendarCheck2,
   CalendarDays,
   ClipboardList,
   Clock3,
@@ -42,6 +43,10 @@ export const NAV: { section: string; items: NavItem[] }[] = [
       { href: "/shifts", label: "Shifts", icon: Clock3, roles: ["SUPER_ADMIN", "ADMIN"] },
       { href: "/holidays", label: "Holidays", icon: CalendarDays, roles: ["SUPER_ADMIN", "ADMIN"] },
     ],
+  },
+  {
+    section: "Leave",
+    items: [{ href: "/leave-requests", label: "Leave Requests", icon: CalendarCheck2, roles: ["SUPER_ADMIN", "ADMIN", "MANAGER"] }],
   },
   {
     section: "Insights",

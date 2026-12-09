@@ -1,6 +1,6 @@
 "use client";
 
-import type { AttendanceStatus, BlockReason, DeviceStatus, PunchReview } from "@/lib/types";
+import type { AttendanceStatus, BlockReason, DeviceStatus, LeaveRequestStatus, PunchReview } from "@/lib/types";
 import { humanize } from "@/lib/format";
 
 import { Badge, type Tone } from "./index";
@@ -51,4 +51,20 @@ export function ReasonBadge({ reason }: { reason: BlockReason }) {
 
 export function ActiveBadge({ active }: { active: boolean }) {
   return <Badge tone={active ? "green" : "grey"} dot>{active ? "Active" : "Inactive"}</Badge>;
+}
+
+const LEAVE_TONE: Record<LeaveRequestStatus, Tone> = { PENDING: "amber", APPROVED: "green", REJECTED: "red", CANCELLED: "grey" };
+export function LeaveStatusBadge({ status }: { status: LeaveRequestStatus }) {
+  return <Badge tone={LEAVE_TONE[status]} dot>{humanize(status)}</Badge>;
+}
+
+/** One colour per leave type code, so a type reads the same on every leave screen. */
+const LEAVE_TYPE_TONE: Record<string, Tone> = { CL: "blue", SL: "purple", EL: "green", CO: "amber", LWP: "grey" };
+export function LeaveTypeBadge({ code, name }: { code: string; name: string }) {
+  return (
+    <Badge tone={LEAVE_TYPE_TONE[code] ?? "navy"} className="gap-1">
+      <span className="font-semibold">{code}</span>
+      <span className="opacity-80">· {name}</span>
+    </Badge>
+  );
 }

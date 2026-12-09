@@ -200,3 +200,34 @@ export interface Setting {
   updatedAt?: string | null;
   updatedBy?: string | null;
 }
+
+/* ---------- Leave (Phase 2) ---------- */
+
+export type LeaveRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+/** Which half of a single day is taken as leave. */
+export type HalfDaySession = "FIRST_HALF" | "SECOND_HALF";
+
+export interface LeaveAttachment {
+  key: string;
+  fileName: string;
+  sizeBytes: number;
+  mimeType: string;
+}
+
+export interface LeaveRequest {
+  id: string;
+  userId: string;
+  leaveTypeId: string;
+  appliedAt: string;
+  fromDate: string;
+  toDate: string;
+  /** Working days charged, after week-offs and holidays (0.5 for a half day). */
+  days: number;
+  halfDay: HalfDaySession | null;
+  reason: string;
+  attachment: LeaveAttachment | null;
+  status: LeaveRequestStatus;
+  approverId: string | null;
+  decidedAt: string | null;
+  remark: string | null;
+}
