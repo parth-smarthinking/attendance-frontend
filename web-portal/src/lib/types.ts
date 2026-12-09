@@ -200,3 +200,80 @@ export interface Setting {
   updatedAt?: string | null;
   updatedBy?: string | null;
 }
+
+/* ---------- Phase 2 (BRD section 9) ---------- */
+
+/** BRD 9.2 request_status, shared by leave, regularization and overtime requests. */
+export type RequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+
+/** BRD 9.2 overtime_requests (OT-01): minutes beyond the shift's full day, needs approval to count. */
+export interface OvertimeRequest {
+  id: string;
+  attendanceDayId: string;
+  userId: string;
+  date: string;
+  shiftId: string;
+  workedMinutes: number;
+  overtimeMinutes: number;
+  status: RequestStatus;
+  approverId: string | null;
+  approverRemark: string | null;
+  requestedAt: string;
+  decidedAt: string | null;
+}
+
+/** BRD 9.2 alert_type (values from ALT-01). */
+export type AlertType =
+  | "MOCK_LOCATION_ATTEMPT"
+  | "DEVICE_COMPROMISED"
+  | "LEFT_SITE"
+  | "LOCATION_OFF_DURING_SHIFT"
+  | "NEW_DEVICE"
+  | "REPEATED_BLOCKS";
+export type AlertSeverity = "LOW" | "MEDIUM" | "HIGH";
+/** BRD 9.2 alert_status. */
+export type AlertStatus = "OPEN" | "ACKNOWLEDGED" | "CLOSED";
+
+/** BRD 9.2 alerts (ALT-01..03). */
+export interface Alert {
+  id: string;
+  type: AlertType;
+  severity: AlertSeverity;
+  userId: string;
+  siteId: string | null;
+  message: string;
+  /** Related ids and coordinates (BRD `data` jsonb). */
+  data: Record<string, unknown>;
+  /** Position from `data`, when one was captured. */
+  location: LatLng | null;
+  status: AlertStatus;
+  createdAt: string;
+  acknowledgedBy: string | null;
+  acknowledgedAt: string | null;
+  /** Remark given when acknowledging (BRD `remark`). */
+  remark: string | null;
+  /** Assumed: the BRD table has no close columns, but close takes a remark (ALT-03). */
+  closedBy: string | null;
+  closedAt: string | null;
+  closeRemark: string | null;
+}
+
+/** Live map entry (BRD MAP-01): latest known position of a checked-in user, from the last ping or punch. */
+export interface LivePosition {
+  userId: string;
+  attendanceDayId: string;
+  status: AttendanceStatus;
+  /** Site the user checked in at. */
+  siteId: string;
+  /** Site whose fence contains the position, or null when outside every fence. */
+  insideSiteId: string | null;
+  /** Distance to the check-in site's centre, in metres. */
+  distanceM: number;
+  position: LatLng;
+  accuracyM: number | null;
+  lastSeenAt: string;
+  batteryPct: number | null;
+  /** False when the latest ping reported location services OFF (position is the last known one). */
+  locationEnabled: boolean;
+  source: "PING" | "PUNCH";
+}

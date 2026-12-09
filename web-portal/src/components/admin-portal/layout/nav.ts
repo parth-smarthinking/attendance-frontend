@@ -1,7 +1,9 @@
 import {
+  BellRing,
   CalendarDays,
   ClipboardList,
   Clock3,
+  Radar,
   FileBarChart2,
   Fingerprint,
   History,
@@ -10,6 +12,7 @@ import {
   Settings,
   ShieldAlert,
   Smartphone,
+  Timer,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -41,6 +44,14 @@ export const NAV: { section: string; items: NavItem[] }[] = [
       { href: "/sites", label: "Sites", icon: MapPin, roles: ["SUPER_ADMIN", "ADMIN"] },
       { href: "/shifts", label: "Shifts", icon: Clock3, roles: ["SUPER_ADMIN", "ADMIN"] },
       { href: "/holidays", label: "Holidays", icon: CalendarDays, roles: ["SUPER_ADMIN", "ADMIN"] },
+    ],
+  },
+  {
+    section: "Workflows",
+    items: [
+      { href: "/live-map", label: "Live map", icon: Radar },
+      { href: "/alerts", label: "Alerts", icon: BellRing },
+      { href: "/overtime", label: "Overtime", icon: Timer },
     ],
   },
   {

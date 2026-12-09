@@ -1,11 +1,13 @@
 "use client";
 
-import { Bell, CircleHelp, Search } from "lucide-react";
+import { CircleHelp, Search } from "lucide-react";
 
 import { Avatar } from "@/components/shared/ui";
 import { useCurrentAdmin } from "@/lib/admin-portal/session";
 import { useToday } from "@/lib/today";
 import { fmtLongDate, fmtRole } from "@/lib/format";
+
+import { AlertsBell } from "./AlertsBell";
 
 export function Topbar() {
   const TODAY = useToday();
@@ -25,10 +27,7 @@ export function Topbar() {
         <button type="button" aria-label="Help" className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-porcelain">
           <CircleHelp size={19} />
         </button>
-        <button type="button" aria-label="Notifications" className="relative flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-porcelain">
-          <Bell size={19} />
-          <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-danger ring-2 ring-white" />
-        </button>
+        <AlertsBell />
         <span className="ml-2 h-8 w-px bg-line" />
         <span className="ml-2 flex items-center gap-2.5">
           <Avatar name={admin.name || "?"} size={34} />

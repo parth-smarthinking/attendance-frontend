@@ -37,6 +37,8 @@ export interface GeoMapProps {
   /** Points of a polygon being drawn (shown as an open dashed line) */
   draftPolygon?: LatLng[];
   onFenceClick?: (id: string) => void;
+  /** Optional: called with the pin id when a pin is clicked. */
+  onPinClick?: (id: string) => void;
   className?: string;
 }
 
@@ -62,6 +64,7 @@ export default function GeoMapInner({
   onMapClick,
   draftPolygon,
   onFenceClick,
+  onPinClick,
   className,
 }: GeoMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -72,11 +75,13 @@ export default function GeoMapInner({
   const [mapVersion, setMapVersion] = useState(0);
   const onMapClickRef = useRef(onMapClick);
   const onFenceClickRef = useRef(onFenceClick);
+  const onPinClickRef = useRef(onPinClick);
   const startRef = useRef({ center: center ?? fences[0]?.center ?? pins[0]?.position ?? DEFAULT_CENTER, zoom });
 
   useEffect(() => {
     onMapClickRef.current = onMapClick;
     onFenceClickRef.current = onFenceClick;
+    onPinClickRef.current = onPinClick;
   });
 
   // 1) Own the map: load Leaflet (it needs `window`), create on show, destroy on hide/unmount.
@@ -189,6 +194,11 @@ export default function GeoMapInner({
         fillOpacity: 1,
       });
       if (p.label) marker.bindTooltip(p.label, { direction: "top", offset: [0, -6] });
+      marker.on("click", (e) => {
+        if (!onPinClickRef.current) return;
+        L.DomEvent.stopPropagation(e);
+        onPinClickRef.current(p.id);
+      });
       marker.addTo(group);
       boundsPts.push([p.position.lat, p.position.lng]);
     }
