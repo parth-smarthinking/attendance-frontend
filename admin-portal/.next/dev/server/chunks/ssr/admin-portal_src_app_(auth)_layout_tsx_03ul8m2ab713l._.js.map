@@ -1,6 +1,0 @@
-{
-  "version": 3,
-  "sources": [],
-  "sections": [
-    {"offset": {"line": 3, "column": 0}, "map": {"version":3,"sources":["file:///D:/attendance-frontend/admin-portal/src/app/(auth)/layout.tsx"],"sourcesContent":["import { Suspense } from \"react\";\r\n\r\nexport default function AuthLayout({ children }: { children: React.ReactNode }) {\r\n  return <Suspense>{children}</Suspense>;\r\n}\r\n"],"names":["AuthLayout","children"],"mappings":";;;;;AAAA;;;AAEe,SAASA,WAAW,EAAEC,QAAQ,EAAiC;IAC5E,qBAAO,iQAAC,oOAAQ;kBAAEA;;;;;;AACpB"}}]
-}

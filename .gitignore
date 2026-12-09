@@ -45,3 +45,7 @@ yarn-error.*
 
 # Claude Code local config
 .claude/
+
+# Next.js build output and generated types, in any folder
+.next/
+next-env.d.ts

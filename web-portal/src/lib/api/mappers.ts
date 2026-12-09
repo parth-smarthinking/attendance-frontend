@@ -12,6 +12,9 @@ import type {
   Department,
   Device,
   Holiday,
+  LeaveAdjustment,
+  LeaveBalance,
+  LeaveRequest,
   LivePosition,
   OvertimeRequest,
   Punch,
@@ -27,6 +30,7 @@ import type { BlockedAttemptDto } from "./blocked-attempts";
 import type { DepartmentDto } from "./departments";
 import type { DeviceDto } from "./devices";
 import type { CreateHolidayRequest, HolidayDto } from "./holidays";
+import type { LeaveAdjustmentDto, LeaveBalanceDto, LeaveRequestDto } from "./leaves";
 import type { LiveMapEntryDto } from "./live-map";
 import type { OvertimeRequestDto } from "./overtime";
 import type { PunchDto } from "./punches";
@@ -221,6 +225,24 @@ export const fromHoliday = (h: HolidayDto): Holiday => ({
   isOptional: h.is_optional,
 });
 
+export const fromLeaveRequest = (r: LeaveRequestDto): LeaveRequest => ({
+  id: r.id,
+  userId: r.user.id,
+  appliedAt: r.applied_at,
+  fromDate: r.from_date,
+  toDate: r.to_date,
+  days: r.days,
+  halfDay: r.half_day,
+  reason: r.reason,
+  attachment: r.attachment
+    ? { key: r.attachment.key, fileName: r.attachment.file_name, sizeBytes: r.attachment.size_bytes, mimeType: r.attachment.mime_type }
+    : null,
+  status: r.status,
+  approverId: r.approver?.id ?? null,
+  decidedAt: r.decided_at,
+  remark: r.remark,
+});
+
 export const fromAuditLog = (a: AuditLogDto): AuditLog => ({
   id: Number(a.id),
   createdAt: a.created_at,
@@ -335,4 +357,26 @@ export const toAttendanceEditRequest = (
   ...(after.checkOutAt && after.checkOutAt !== before.checkOutAt ? { check_out_at: after.checkOutAt } : {}),
   ...(after.status !== before.status ? { status: after.status } : {}),
   reason,
+});
+
+export const fromLeaveBalance = (b: LeaveBalanceDto): LeaveBalance => ({
+  userId: b.user.id,
+  year: b.year,
+  opening: b.opening,
+  credited: b.credited,
+  lastCredit: b.last_credit,
+  adjustedThisMonth: b.adjusted_this_month,
+  used: b.used,
+  adjusted: b.adjusted,
+  balance: b.balance,
+});
+
+export const fromLeaveAdjustment = (a: LeaveAdjustmentDto): LeaveAdjustment => ({
+  id: a.id,
+  userId: a.user_id,
+  year: a.year,
+  days: a.days,
+  reason: a.reason,
+  adjustedByName: a.adjusted_by?.full_name ?? null,
+  createdAt: a.created_at,
 });

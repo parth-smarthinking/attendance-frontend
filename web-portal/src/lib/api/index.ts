@@ -14,6 +14,7 @@ export * from "./devices";
 export * from "./sites";
 export * from "./shifts";
 export * from "./holidays";
+export * from "./leaves";
 export * from "./departments";
 export * from "./reports";
 export * from "./settings";
