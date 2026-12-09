@@ -46,6 +46,7 @@ export function createStore<T>(key: string, initial: T, storage: () => Storage =
   return {
     get: read,
     set,
+    subscribe,
     use: () => useSyncExternalStore(subscribe, read, () => initial),
   };
 }

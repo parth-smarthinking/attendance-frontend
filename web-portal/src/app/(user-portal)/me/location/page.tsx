@@ -77,7 +77,7 @@ function LocationPermissionPageScreen() {
         ) : (
           <ul className="mt-7 w-full max-w-[350px] space-y-3 text-left text-[13.5px]">
             <Point icon={<MapPin size={17} />} text="Your check-in counts only inside an assigned site." />
-            <Point icon={<ShieldCheck size={17} />} text="No tracking in the background. Location is read only at check-in and check-out." />
+            <Point icon={<ShieldCheck size={17} />} text="Location is read at check-in and check-out, and every 15 minutes while you are checked in and this portal is open. Never after you check out." />
             <Point icon={<CircleCheck size={17} />} text="Keep Location ON in your phone settings while you mark attendance." />
           </ul>
         )}

@@ -42,6 +42,21 @@ export const getDay = (date: string) => employeeApi.get<DayDetailResponse>(`/me/
 /** GET /me/profile */
 export const getProfile = () => employeeApi.get<ProfileResponse>("/me/profile");
 
+/** One in-shift location sample (POST /me/pings). lat/lng/accuracy only when location is on. */
+export interface Ping {
+  lat?: number;
+  lng?: number;
+  accuracy_m?: number;
+  is_mocked: boolean;
+  location_enabled: boolean;
+  battery_pct?: number;
+  captured_at: string;
+}
+
+/** POST /me/pings: up to 50 pings; only accepted while checked in on an approved device. */
+export const sendPings = (pings: Ping[]) =>
+  employeeApi.post<{ accepted: number; skipped: number; ping_interval_min: number }>("/me/pings", { pings });
+
 /** A 5-minute link to one of the employee's own private files (selfie, profile photo). */
 export const signedUrl = async (key: string) =>
   (await employeeApi.get<{ url: string; expires_in: number }>("/files/signed-url", { query: { key } })).url;
