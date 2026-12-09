@@ -177,6 +177,8 @@ export interface AuditLog {
   id: number;
   createdAt: string;
   actorId: string | null;
+  actorName?: string | null;
+  actorRole?: Role | null;
   action: string;
   entityType: string;
   entityId: string;
@@ -192,5 +194,9 @@ export interface Setting {
   value: number | boolean | string;
   description: string;
   unit?: string;
-  group: "Location" | "Attendance" | "Selfie" | "Devices" | "Security" | "General";
+  group: "Location" | "Attendance" | "Selfie" | "Devices" | "Security" | "App" | "General";
+  /** Built-in default. */
+  defaultValue?: number | boolean | string;
+  updatedAt?: string | null;
+  updatedBy?: string | null;
 }

@@ -4,14 +4,16 @@ import { Button, Modal } from "@/components/shared/ui";
 import type { User } from "@/lib/types";
 
 /** Confirm dialog for Deactivate / Activate (W7 row action, W8 header action). */
-export function UserStatusModal({
+export function UserStatusModal<U extends User>({
   user,
   onClose,
   onConfirm,
+  busy = false,
 }: {
-  user: User | null;
+  user: U | null;
   onClose: () => void;
-  onConfirm: (u: User) => void;
+  onConfirm: (u: U) => void;
+  busy?: boolean;
 }) {
   const deactivate = user?.status === "ACTIVE";
   return (
@@ -23,7 +25,7 @@ export function UserStatusModal({
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button variant={deactivate ? "danger" : "success"} onClick={() => user && onConfirm(user)}>
+          <Button variant={deactivate ? "danger" : "success"} onClick={() => user && onConfirm(user)} disabled={busy}>
             {deactivate ? "Deactivate" : "Activate"}
           </Button>
         </>

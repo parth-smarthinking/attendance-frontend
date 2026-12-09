@@ -8,7 +8,7 @@
  *   (POST /auth/refresh, rotating) and retries; if that fails the session ends.
  */
 
-import type { ApiErrorBody, ErrorCode } from "./common";
+import type { ApiErrorBody, ErrorCode, ListResponse } from "./common";
 import type { AuthTokens } from "./auth";
 import { API_BASE } from "./endpoints";
 
@@ -61,6 +61,8 @@ export interface RequestOptions {
   query?: Record<string, string | number | boolean | null | undefined>;
   /** Send the access token (default true). */
   auth?: boolean;
+  /** Return the whole body instead of `data` (lists: `{ data, meta }`). */
+  raw?: boolean;
   signal?: AbortSignal;
 }
 
@@ -83,6 +85,8 @@ async function send(method: string, path: string, opts: RequestOptions, headers:
     throw new ApiError("NETWORK_ERROR", "Couldn't reach the server. Check your connection and try again.");
   }
   if (res.status === 204) return undefined;
+  const contentType = res.headers.get("content-type") ?? "";
+  if (res.ok && !contentType.includes("json")) return res.blob();
   const json = await res.json().catch(() => null);
   if (!res.ok) {
     const err = (json as ApiErrorBody | null)?.error;
@@ -94,7 +98,7 @@ async function send(method: string, path: string, opts: RequestOptions, headers:
       res.status,
     );
   }
-  return (json as { data: unknown } | null)?.data;
+  return opts.raw ? json : (json as { data: unknown } | null)?.data;
 }
 
 export function createApiClient(o: ClientOptions) {
@@ -149,8 +153,26 @@ export function createApiClient(o: ClientOptions) {
     }
   }
 
+  /** One page of a list: `{ data, meta: { page, limit, total } }`. */
+  function page<T>(path: string, query?: RequestOptions["query"], opts?: RequestOptions) {
+    return request<ListResponse<T>>("GET", path, { ...opts, query, raw: true });
+  }
+
+  /** Every row of a list (the server caps limit at 100), for dropdowns and small tables. */
+  async function all<T>(path: string, query?: RequestOptions["query"], opts?: RequestOptions): Promise<T[]> {
+    const out: T[] = [];
+    for (let n = 1; n <= 50; n++) {
+      const res = await page<T>(path, { ...query, page: n, limit: 100 }, opts);
+      out.push(...res.data);
+      if (out.length >= res.meta.total || res.data.length === 0) break;
+    }
+    return out;
+  }
+
   return {
     request,
+    page,
+    all,
     get: <T>(path: string, opts?: RequestOptions) => request<T>("GET", path, opts),
     post: <T>(path: string, body?: unknown, opts?: RequestOptions) => request<T>("POST", path, { ...opts, body }),
     put: <T>(path: string, body?: unknown, opts?: RequestOptions) => request<T>("PUT", path, { ...opts, body }),

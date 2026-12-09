@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, CircleCheck, LayoutGrid, List, Pencil, Plus, Trash2, X } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, LayoutGrid, List, Pencil, Plus, Trash2 } from "lucide-react";
 
 import { HolidayCalendar } from "@/components/admin-portal/holidays/HolidayCalendar";
 import { HolidayFormModal } from "@/components/admin-portal/holidays/HolidayFormModal";
@@ -25,33 +25,57 @@ import {
   Tr,
 } from "@/components/shared/ui";
 import { fmtDate, fmtWeekday } from "@/lib/format";
-import { holidays as seedHolidays, siteById, sites, TODAY } from "@/lib/mock-data";
+import { errorNotice, LoadState, PageNotice, type Notice } from "@/components/admin-portal/PageNotice";
+import { createHoliday, deleteHoliday, listHolidays, updateHoliday, type HolidayRow } from "@/lib/admin-portal/api";
+import { useRefData } from "@/lib/admin-portal/ref-data";
+import { toCreateHolidayRequest } from "@/lib/api";
+import { useToday } from "@/lib/today";
+import { useAsync } from "@/lib/use-async";
 import type { Holiday } from "@/lib/types";
+
+/** Load these years' holidays (the API lists one calendar year per call). */
+async function loadYears(years: number[]) {
+  const lists = await Promise.all(years.map((y) => listHolidays(y)));
+  return lists.flat();
+}
 
 type View = "month" | "list";
 const PAGE_SIZE = 12;
 
 /** W14 — Holidays: upcoming list, month calendar / BRD list, add/edit modal. */
 export default function HolidaysPage() {
-  const [list, setList] = useState<Holiday[]>(seedHolidays);
+  const TODAY = useToday();
+  const thisYear = TODAY ? Number(TODAY.slice(0, 4)) : 0;
+  const { sites } = useRefData();
   const [view, setView] = useState<View>("month");
-  const [ym, setYm] = useState(() => parseYm(TODAY));
+  const [ymState, setYm] = useState<{ year: number; month: number } | null>(null);
+  const ym = ymState ?? parseYm(TODAY || "2000-01-01");
   const [siteFilter, setSiteFilter] = useState("");
-  const [yearFilter, setYearFilter] = useState(TODAY.slice(0, 4));
+  const [yearState, setYearFilter] = useState<string | null>(null);
+  const yearFilter = yearState ?? String(thisYear);
   const [sortDir, setSortDir] = useState<1 | -1>(1);
   const [page, setPage] = useState(1);
 
   const [formOpen, setFormOpen] = useState(false);
   const [formKey, setFormKey] = useState(0);
-  const [editing, setEditing] = useState<Holiday | null>(null);
+  const [editing, setEditing] = useState<HolidayRow | null>(null);
   const [defaultDate, setDefaultDate] = useState<string | undefined>();
-  const [confirm, setConfirm] = useState<Holiday | null>(null);
-  const [banner, setBanner] = useState("");
+  const [confirm, setConfirm] = useState<HolidayRow | null>(null);
+  const [notice, setNotice] = useState<Notice>(null);
+  const [busy, setBusy] = useState(false);
+
+  // This year and next (for "Upcoming"), plus whichever year the calendar or list shows.
+  const yearsToLoad = thisYear ? [...new Set([thisYear, thisYear + 1, ym.year, Number(yearFilter)])].sort() : [];
+  const { data, error, loading, reload } = useAsync(
+    () => (yearsToLoad.length ? loadYears(yearsToLoad) : new Promise<HolidayRow[]>(() => {})),
+    [yearsToLoad.join(",")],
+  );
+  const list = useMemo(() => data ?? [], [data]);
 
   /** Site filter: "All sites" holidays always apply; a chosen site also shows its own. */
   const scoped = useMemo(() => list.filter((h) => !siteFilter || h.siteId === null || h.siteId === siteFilter), [list, siteFilter]);
 
-  const years = useMemo(() => Array.from(new Set([TODAY.slice(0, 4), ...list.map((h) => h.date.slice(0, 4))])).sort(), [list]);
+  const years = thisYear ? [thisYear - 1, thisYear, thisYear + 1, thisYear + 2].map(String) : [];
   const tableRows = useMemo(
     () =>
       scoped
@@ -62,36 +86,50 @@ export default function HolidaysPage() {
   const pageRows = tableRows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const monthCount = scoped.filter((h) => h.date.startsWith(`${ym.year}-${String(ym.month + 1).padStart(2, "0")}`)).length;
 
-  const openForm = (h: Holiday | null, date?: string) => {
+  const openForm = (h: HolidayRow | null, date?: string) => {
     setEditing(h);
     setDefaultDate(date);
     setFormKey((k) => k + 1);
     setFormOpen(true);
   };
 
-  const save = (h: Holiday) => {
-    if (editing) {
-      setList((l) => l.map((x) => (x.id === editing.id ? { ...h, id: editing.id } : x)));
-      setBanner(`Holiday "${h.name}" updated.`);
-    } else {
-      setList((l) => {
-        const next = Math.max(0, ...l.map((x) => Number(x.id.replace(/\D/g, "")) || 0)) + 1;
-        return [...l, { ...h, id: `h${next}` }];
-      });
-      setBanner(`Holiday "${h.name}" added on ${fmtDate(h.date)}.`);
+  const save = async (h: Holiday) => {
+    setBusy(true);
+    try {
+      const body = toCreateHolidayRequest(h);
+      if (editing) {
+        await updateHoliday(editing.id, body);
+        setNotice({ tone: "success", text: `Holiday "${h.name}" updated.` });
+      } else {
+        await createHoliday(body);
+        setNotice({ tone: "success", text: `Holiday "${h.name}" added on ${fmtDate(h.date)}.` });
+      }
+      setYm(parseYm(h.date));
+      setFormOpen(false);
+      reload();
+    } catch (e) {
+      setNotice(errorNotice(e, "Couldn't save the holiday."));
+    } finally {
+      setBusy(false);
     }
-    setYm(parseYm(h.date));
-    setFormOpen(false);
   };
 
-  const remove = () => {
+  const remove = async () => {
     if (!confirm) return;
-    setList((l) => l.filter((x) => x.id !== confirm.id));
-    setBanner(`Holiday "${confirm.name}" deleted.`);
-    setConfirm(null);
+    setBusy(true);
+    try {
+      await deleteHoliday(confirm.id);
+      setNotice({ tone: "success", text: `Holiday "${confirm.name}" deleted.` });
+      reload();
+    } catch (e) {
+      setNotice(errorNotice(e, "Couldn't delete the holiday."));
+    } finally {
+      setBusy(false);
+      setConfirm(null);
+    }
   };
 
-  const goTo = (h: Holiday) => {
+  const goTo = (h: HolidayRow) => {
     setYm(parseYm(h.date));
     setView("month");
   };
@@ -126,15 +164,11 @@ export default function HolidaysPage() {
         }
       />
 
-      {banner && (
-        <div className="mb-4 flex items-center gap-2 rounded-[var(--radius-control)] border border-success/30 bg-success-soft px-4 py-2.5 text-[13.5px] text-[#0f7a58]">
-          <CircleCheck size={16} />
-          <span className="flex-1">{banner} (demo, not persisted)</span>
-          <IconButton aria-label="Dismiss" onClick={() => setBanner("")} className="h-7 w-7 text-[#0f7a58]">
-            <X size={14} />
-          </IconButton>
-        </div>
-      )}
+      <PageNotice notice={notice} onDismiss={() => setNotice(null)} />
+
+      {!data && <LoadState loading={loading || !TODAY} error={error} onRetry={reload} label="holidays" />}
+
+      {data && (
 
       <div className="grid gap-4 xl:grid-cols-[300px_1fr]">
         <div>
@@ -146,10 +180,10 @@ export default function HolidaysPage() {
             {view === "month" ? (
               <div className="flex items-center gap-2">
                 <div className="flex">
-                  <IconButton aria-label="Previous month" onClick={() => setYm((v) => addMonths(v.year, v.month, -1))} className="h-9 w-9 rounded-r-none border border-line-strong">
+                  <IconButton aria-label="Previous month" onClick={() => setYm(addMonths(ym.year, ym.month, -1))} className="h-9 w-9 rounded-r-none border border-line-strong">
                     <ChevronLeft size={16} />
                   </IconButton>
-                  <IconButton aria-label="Next month" onClick={() => setYm((v) => addMonths(v.year, v.month, 1))} className="-ml-px h-9 w-9 rounded-l-none border border-line-strong">
+                  <IconButton aria-label="Next month" onClick={() => setYm(addMonths(ym.year, ym.month, 1))} className="-ml-px h-9 w-9 rounded-l-none border border-line-strong">
                     <ChevronRight size={16} />
                   </IconButton>
                 </div>
@@ -166,7 +200,6 @@ export default function HolidaysPage() {
                 }}
                 className="w-32"
               >
-                <option value="">All years</option>
                 {years.map((y) => (
                   <option key={y} value={y}>
                     {y}
@@ -176,7 +209,7 @@ export default function HolidaysPage() {
             )}
             <div className="text-center">
               <h3 className="text-[16px] font-semibold text-ink">
-                {view === "month" ? `${MONTHS[ym.month]} ${ym.year}` : yearFilter ? `Holidays ${yearFilter}` : "All holidays"}
+                {view === "month" ? `${MONTHS[ym.month]} ${ym.year}` : yearFilter ? `Holidays ${yearFilter}` : "Holidays"}
               </h3>
               <p className="text-[12px] text-muted">
                 {view === "month" ? `${monthCount} holiday${monthCount === 1 ? "" : "s"} this month` : `${tableRows.length} holidays`}
@@ -243,7 +276,7 @@ export default function HolidaysPage() {
                           <span className="font-medium">{h.name}</span>
                           {h.date < TODAY && <span className="ml-2 text-[12px] text-subtle">Past</span>}
                         </Td>
-                        <Td>{h.siteId ? siteById(h.siteId)?.name ?? "Unknown site" : <Badge tone="blue">All sites</Badge>}</Td>
+                        <Td>{h.siteId ? h.siteName ?? "Unknown site" : <Badge tone="blue">All sites</Badge>}</Td>
                         <Td>{h.isOptional ? <Badge tone="amber">Optional</Badge> : <span className="text-muted">No</span>}</Td>
                         <Td className="text-right">
                           <span className="inline-flex items-center gap-0.5">
@@ -265,6 +298,7 @@ export default function HolidaysPage() {
           )}
         </Card>
       </div>
+      )}
 
       <HolidayFormModal
         key={formKey}
@@ -272,8 +306,10 @@ export default function HolidaysPage() {
         holiday={editing}
         defaultDate={defaultDate}
         existing={list}
+        sites={sites}
         onClose={() => setFormOpen(false)}
         onSave={save}
+        saving={busy}
       />
 
       <Modal
@@ -286,14 +322,14 @@ export default function HolidaysPage() {
             <Button variant="secondary" onClick={() => setConfirm(null)}>
               Cancel
             </Button>
-            <Button variant="danger" onClick={remove}>
+            <Button variant="danger" onClick={remove} disabled={busy}>
               <Trash2 size={15} /> Delete
             </Button>
           </>
         }
       >
         <p className="text-[14px] text-muted">
-          Attendance on this date will no longer be marked Holiday for {confirm?.siteId ? siteById(confirm.siteId)?.name : "all sites"}. This cannot
+          Attendance on this date will no longer be marked Holiday for {confirm?.siteId ? confirm.siteName : "all sites"}. This cannot
           be undone.
         </p>
       </Modal>

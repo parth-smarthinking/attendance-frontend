@@ -5,7 +5,9 @@ import { TriangleAlert } from "lucide-react";
 
 import { Button, Field, KeyValue, Modal, Textarea } from "@/components/shared/ui";
 import { DeviceBadge } from "@/components/shared/ui/status";
-import type { Device, User } from "@/lib/types";
+import type { Device } from "@/lib/types";
+
+type Person = { fullName: string; employeeCode: string };
 
 export type DeviceAction = "approve" | "reject" | "revoke";
 
@@ -20,15 +22,17 @@ export function DeviceActionModal({
   target,
   onClose,
   onConfirm,
+  busy = false,
 }: {
-  target: { action: DeviceAction; device: Device; user: User; currentApproved?: Device } | null;
+  target: { action: DeviceAction; device: Device; user: Person; currentApproved?: Device } | null;
   onClose: () => void;
   onConfirm: (remark: string) => void;
+  busy?: boolean;
 }) {
   return (
     <Modal open={!!target} onClose={onClose} title={target ? COPY[target.action].title : ""} subtitle={target ? `${target.user.fullName} · ${target.user.employeeCode}` : undefined}>
       {/* Keyed body so the remark resets for each device/action. */}
-      {target && <Body key={`${target.device.id}-${target.action}`} target={target} onClose={onClose} onConfirm={onConfirm} />}
+      {target && <Body key={`${target.device.id}-${target.action}`} target={target} onClose={onClose} onConfirm={onConfirm} busy={busy} />}
     </Modal>
   );
 }
@@ -37,10 +41,12 @@ function Body({
   target,
   onClose,
   onConfirm,
+  busy,
 }: {
-  target: { action: DeviceAction; device: Device; user: User; currentApproved?: Device };
+  target: { action: DeviceAction; device: Device; user: Person; currentApproved?: Device };
   onClose: () => void;
   onConfirm: (remark: string) => void;
+  busy: boolean;
 }) {
   const [remark, setRemark] = useState("");
   const [touched, setTouched] = useState(false);
@@ -59,7 +65,7 @@ function Body({
 
       {action === "approve" && (device.isRooted || device.isEmulator) && (
         <Notice tone="danger">
-          This device is flagged as {device.isRooted ? "rooted / jailbroken" : "an emulator"}. Punches from it will still be blocked (DEVICE_COMPROMISED).
+          This device is flagged as {device.isRooted ? "rooted / jailbroken" : "an emulator"}, so it can&apos;t be approved (DEV-08).
         </Notice>
       )}
       {action === "approve" && currentApproved && (
@@ -77,6 +83,7 @@ function Body({
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
         <Button
           variant={copy.variant}
+          disabled={busy}
           onClick={() => {
             setTouched(true);
             if (!invalid) onConfirm(remark.trim());

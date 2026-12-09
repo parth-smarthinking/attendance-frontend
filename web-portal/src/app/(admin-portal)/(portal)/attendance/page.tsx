@@ -25,10 +25,17 @@ import { STATUS_META, StatusBadge } from "@/components/shared/ui/status";
 import { DayFlags } from "@/components/admin-portal/attendance/DayFlags";
 import { DayTimeline } from "@/components/admin-portal/attendance/DayTimeline";
 import { DateRangeInput, FilterChip, MultiSelect, PageSizeSelect, SortTh, useSort } from "@/components/admin-portal/attendance/controls";
-import { compare, downloadCsv, inRange } from "@/components/admin-portal/attendance/utils";
+import { compare, inRange } from "@/components/admin-portal/attendance/utils";
 import { fmtDate, fmtMinutes, fmtTime } from "@/lib/format";
-import { attendanceDays, departments, deptById, shiftById, siteById, sites, TODAY, userById, users } from "@/lib/mock-data";
-import type { AttendanceDay, AttendanceStatus } from "@/lib/types";
+import { LoadState } from "@/components/admin-portal/PageNotice";
+import { downloadFile, listAttendance, listUsers, type DayRow } from "@/lib/admin-portal/api";
+import { useRefData } from "@/lib/admin-portal/ref-data";
+import { errorMessage } from "@/lib/api";
+import { useToday } from "@/lib/today";
+import { useAsync } from "@/lib/use-async";
+import type { AttendanceStatus } from "@/lib/types";
+
+type AttendanceDay = DayRow;
 
 type Col =
   | "date"
@@ -66,8 +73,8 @@ type SortKey = "date" | "code" | "name" | "checkIn" | "checkOut" | "worked" | "l
 
 const SORT_VALUE: Record<SortKey, (d: AttendanceDay) => string | number | null> = {
   date: (d) => d.date,
-  code: (d) => userById(d.userId)?.employeeCode ?? "",
-  name: (d) => userById(d.userId)?.fullName ?? "",
+  code: (d) => d.user.employeeCode,
+  name: (d) => d.user.fullName,
   checkIn: (d) => d.checkInAt,
   checkOut: (d) => d.checkOutAt,
   worked: (d) => d.workedMinutes,
@@ -76,13 +83,24 @@ const SORT_VALUE: Record<SortKey, (d: AttendanceDay) => string | number | null> 
 };
 
 const STATUS_OPTIONS = (Object.keys(STATUS_META) as AttendanceStatus[]).map((s) => ({ value: s, label: STATUS_META[s].label }));
-const trackedUsers = users.filter((u) => u.isAttendanceTracked);
 
 /** W3 — Attendance list: filters, column selector, CSV download, list / timeline views. */
 export default function AttendanceListPage() {
   const [view, setView] = useState<"list" | "timeline">("list");
-  const [from, setFrom] = useState(TODAY);
-  const [to, setTo] = useState(TODAY);
+  const TODAY = useToday();
+  const [fromState, setFrom] = useState<string | null>(null);
+  const [toState, setTo] = useState<string | null>(null);
+  const from = fromState ?? TODAY;
+  const to = toState ?? TODAY;
+  const { data, error, loading, reload } = useAsync(
+    () => (from && to ? listAttendance({ from, to }) : new Promise<AttendanceDay[]>(() => {})),
+    [from, to],
+  );
+  const attendanceDays = useMemo(() => data ?? [], [data]);
+  const { departments, sites } = useRefData();
+  const { data: allUsers } = useAsync(listUsers, []);
+  const trackedUsers = useMemo(() => (allUsers ?? []).filter((u) => u.isAttendanceTracked), [allUsers]);
+  const [exportError, setExportError] = useState("");
   const [query, setQuery] = useState("");
   const [userId, setUserId] = useState("");
   const [deptId, setDeptId] = useState("");
@@ -104,14 +122,13 @@ export default function AttendanceListPage() {
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     const filtered = attendanceDays.filter((d) => {
-      const u = userById(d.userId);
-      if (!u) return false;
+      const u = d.user;
       if (!inRange(d.date, from, to)) return false;
       if (userId && d.userId !== userId) return false;
-      if (deptId && u.departmentId !== deptId) return false;
-      if (siteId && d.checkInSiteId !== siteId && d.checkOutSiteId !== siteId && !(d.checkInSiteId == null && u.primarySiteId === siteId)) return false;
+      if (deptId && d.departmentId !== deptId) return false;
+      if (siteId && d.checkInSiteId !== siteId && d.checkOutSiteId !== siteId) return false;
       if (statuses.length && !statuses.includes(d.status)) return false;
-      if (lateOnly && !(d.lateMinutes > (shiftById(d.shiftId)?.graceMin ?? 0))) return false;
+      if (lateOnly && !d.isLate) return false;
       if (autoOnly && !d.isAutoCheckout) return false;
       if (editedOnly && !d.isManuallyEdited) return false;
       if (q && !`${u.fullName} ${u.employeeCode}`.toLowerCase().includes(q)) return false;
@@ -119,18 +136,18 @@ export default function AttendanceListPage() {
     });
     const get = SORT_VALUE[sort.key];
     return filtered.sort((a, b) => {
-      const c = compare(get(a), get(b)) || compare(userById(a.userId)?.fullName, userById(b.userId)?.fullName);
+      const c = compare(get(a), get(b)) || compare(a.user.fullName, b.user.fullName);
       return sort.dir === "asc" ? c : -c;
     });
-  }, [from, to, query, userId, deptId, siteId, statuses, lateOnly, autoOnly, editedOnly, sort]);
+  }, [attendanceDays, from, to, query, userId, deptId, siteId, statuses, lateOnly, autoOnly, editedOnly, sort]);
 
   const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
   const visible = COLUMNS.filter((c) => cols.includes(c.key));
   const filtersActive = userId || deptId || siteId || statuses.length || lateOnly || autoOnly || editedOnly || query || from !== TODAY || to !== TODAY;
 
   const clearAll = () => {
-    setFrom(TODAY);
-    setTo(TODAY);
+    setFrom(null);
+    setTo(null);
     setQuery("");
     setUserId("");
     setDeptId("");
@@ -142,32 +159,26 @@ export default function AttendanceListPage() {
     setPage(1);
   };
 
-  const exportCsv = () =>
-    downloadCsv(
-      `attendance_${from}_${to}.csv`,
-      ["Date", "Employee code", "Employee name", "Department", "Shift", "Check-in", "Check-out", "In site", "Out site", "Worked minutes", "Late min", "Early exit min", "Status", "Auto check-out", "Manually edited", "Off-day work"],
-      rows.map((d) => {
-        const u = userById(d.userId)!;
-        return [
-          d.date,
-          u.employeeCode,
-          u.fullName,
-          deptById(u.departmentId)?.name,
-          shiftById(d.shiftId)?.name,
-          fmtTime(d.checkInAt),
-          fmtTime(d.checkOutAt),
-          siteById(d.checkInSiteId)?.name,
-          siteById(d.checkOutSiteId)?.name,
-          d.workedMinutes,
-          d.lateMinutes,
-          d.earlyExitMinutes,
-          STATUS_META[d.status].label,
-          d.isAutoCheckout ? "Yes" : "No",
-          d.isManuallyEdited ? "Yes" : "No",
-          d.workedOnOffDay ? "Yes" : "No",
-        ];
-      }),
-    );
+  /** GET /attendance/export: the server builds the Excel file for the same range and filters. */
+  const exportCsv = async () => {
+    setExportError("");
+    try {
+      await downloadFile("/attendance/export", `attendance_${from}_${to}.xlsx`, {
+        from,
+        to,
+        user_id: userId || undefined,
+        department_id: deptId || undefined,
+        site_id: siteId || undefined,
+        status: statuses.length ? statuses.join(",") : undefined,
+        is_late: lateOnly || undefined,
+        is_auto_checkout: autoOnly || undefined,
+        is_manually_edited: editedOnly || undefined,
+        search: query.trim() || undefined,
+      });
+    } catch (e) {
+      setExportError(errorMessage(e, "Couldn't export attendance."));
+    }
+  };
 
   return (
     <>
@@ -191,6 +202,9 @@ export default function AttendanceListPage() {
           </>
         }
       />
+
+      {exportError && <p role="alert" className="mb-3 text-[13px] text-danger">{exportError}</p>}
+      {!data && <LoadState loading={loading || !TODAY} error={error} onRetry={reload} label="attendance" />}
 
       <Card>
         {/* Filters */}
@@ -291,28 +305,29 @@ export default function AttendanceListPage() {
 }
 
 function Row({ day: d, cols }: { day: AttendanceDay; cols: Col[] }) {
-  const u = userById(d.userId)!;
+  const { shiftById } = useRefData();
+  const u = d.user;
   const shift = shiftById(d.shiftId);
-  const late = d.lateMinutes > (shift?.graceMin ?? 0);
+  const late = d.isLate;
   const cell: Record<Col, ReactNode> = {
     date: <Td>{fmtDate(d.date)}</Td>,
     code: <Td className="font-mono text-[12.5px] text-muted">{u.employeeCode}</Td>,
     name: (
       <Td>
-        <PersonCell name={u.fullName} sub={u.designation} href={`/attendance/${d.id}`} size={30} />
+        <PersonCell name={u.fullName} sub={d.departmentName ?? ""} href={`/attendance/${d.id}`} size={30} />
       </Td>
     ),
-    department: <Td className="text-muted">{deptById(u.departmentId)?.name}</Td>,
+    department: <Td className="text-muted">{d.departmentName ?? "–"}</Td>,
     shift: (
       <Td>
-        <span className="font-medium">{shift?.name}</span>
-        <span className="block text-[12px] text-muted">{shift?.start}–{shift?.end}</span>
+        <span className="font-medium">{d.shiftName ?? "–"}</span>
+        {shift && <span className="block text-[12px] text-muted">{shift.start}–{shift.end}</span>}
       </Td>
     ),
     checkIn: <Td className={late ? "font-medium text-[#a86a10]" : ""}>{fmtTime(d.checkInAt)}</Td>,
     checkOut: <Td>{fmtTime(d.checkOutAt)}</Td>,
-    inSite: <Td className="text-muted">{siteById(d.checkInSiteId)?.name ?? "–"}</Td>,
-    outSite: <Td className="text-muted">{siteById(d.checkOutSiteId)?.name ?? "–"}</Td>,
+    inSite: <Td className="text-muted">{d.checkInSiteName ?? "–"}</Td>,
+    outSite: <Td className="text-muted">{d.checkOutSiteName ?? "–"}</Td>,
     worked: <Td>{fmtMinutes(d.workedMinutes)}</Td>,
     late: <Td className={late ? "text-[#a86a10]" : "text-muted"}>{d.lateMinutes || "–"}</Td>,
     early: <Td className="text-muted">{d.checkOutAt && d.earlyExitMinutes ? d.earlyExitMinutes : "–"}</Td>,

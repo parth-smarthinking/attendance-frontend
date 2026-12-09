@@ -1,23 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useRef, useState, type DragEvent } from "react";
-import { ArrowLeft, Check, CircleAlert, CircleCheck, CloudUpload, Download, FileSpreadsheet, RefreshCw, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { ArrowLeft, Check, CircleAlert, CircleCheck, CloudUpload, Download, FileSpreadsheet, Loader2, RefreshCw, Trash2, X } from "lucide-react";
 
 import { PageHeader } from "@/components/shared/layout/PageHeader";
 import { Badge, Button, Card, CardHeader, Checkbox, EmptyState, IconButton, KpiCard, LinkButton, Pagination, SearchInput, Table, Td, Th, Tr } from "@/components/shared/ui";
 import {
   COLUMN_LABELS,
   IMPORT_COLUMNS,
+  checkFromServer,
   downloadText,
   rowsFromCsv,
-  sampleCsv,
-  templateCsv,
+  rowsToCsv,
   toCsv,
-  validateRows,
   type ImportColumn,
   type ImportRow,
+  type RowErrors,
 } from "@/components/admin-portal/users/importCsv";
+import { downloadFile, importUsers, validateUserImport } from "@/lib/admin-portal/api";
+import { errorMessage } from "@/lib/api";
+import { useAsync } from "@/lib/use-async";
 import { cn } from "@/lib/cn";
 
 type Step = "upload" | "preview" | "result";
@@ -54,7 +57,27 @@ export default function BulkImportPage() {
   const [resultPage, setResultPage] = useState(1);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const { errors, outcome } = useMemo(() => validateRows(rows), [rows]);
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+
+  // Dry run on the server (POST /users/import/validate) a moment after the last edit.
+  const csv = useMemo(() => rowsToCsv(rows), [rows]);
+  const [checkedCsv, setCheckedCsv] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setCheckedCsv(csv), 600);
+    return () => clearTimeout(t);
+  }, [csv]);
+  const check = useAsync(
+    async () => {
+      if (!rows.length) return null;
+      const res = await validateUserImport(new Blob([checkedCsv], { type: "text/csv" }));
+      return { csv: checkedCsv, ...checkFromServer(res, rows.length) };
+    },
+    [checkedCsv],
+  );
+  const checking = check.loading || checkedCsv !== csv || check.data?.csv !== csv;
+  const noErrors = useMemo<RowErrors[]>(() => rows.map(() => ({})), [rows]);
+  const { errors, outcome } = check.data && check.data.csv === csv ? check.data : { errors: noErrors, outcome: rows.map(() => "CREATE" as const) };
   const errorCells = errors.reduce((n, e) => n + Object.keys(e).length, 0);
   const errorRows = errors.filter((e) => Object.keys(e).length).length;
 
@@ -95,22 +118,36 @@ export default function BulkImportPage() {
   const editCell = (i: number, col: ImportColumn, value: string) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, [col]: value } : r)));
   const removeRow = (i: number) => setRows((rs) => rs.filter((_, j) => j !== i));
 
-  const runImport = () => {
-    setResults(
-      rows.map((r, i) => {
-        const e = errors[i];
-        const msgs = Object.values(e);
-        return {
-          row: r._row,
+  /** POST /users/import: each valid row is saved; rows with errors are skipped and reported. */
+  const runImport = async () => {
+    setImporting(true);
+    setImportError(null);
+    try {
+      const res = await importUsers(new Blob([csv], { type: "text/csv" }));
+      setResults(
+        res.results.map((r) => ({
+          row: rows[r.row - 2]?._row ?? r.row,
           code: r.employee_code || "–",
-          result: msgs.length ? "Error" : outcome[i] === "UPDATE" ? "Updated" : "Created",
-          message: msgs.join(" "),
-        };
-      }),
-    );
-    setResultPage(1);
-    setTip(null);
-    setStep("result");
+          result: r.result,
+          message: r.message ?? "",
+        })),
+      );
+      setResultPage(1);
+      setTip(null);
+      setStep("result");
+    } catch (e) {
+      setImportError(errorMessage(e, "The import failed. Nothing was saved."));
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const downloadTemplate = async () => {
+    try {
+      await downloadFile("/users/import/template", "users-import-template.csv");
+    } catch (e) {
+      setParseError(errorMessage(e, "Couldn't download the template."));
+    }
   };
 
   const reset = () => {
@@ -181,12 +218,6 @@ export default function BulkImportPage() {
                   {parseError}
                 </div>
               )}
-              <div className="mt-4 flex items-center justify-center gap-2 text-[13px] text-muted">
-                No file at hand?
-                <Button variant="secondary" size="sm" onClick={() => load("sample-users.csv", sampleCsv())}>
-                  <FileSpreadsheet size={14} /> Use sample file
-                </Button>
-              </div>
             </div>
           </Card>
 
@@ -197,14 +228,14 @@ export default function BulkImportPage() {
                 {IMPORT_COLUMNS.map((c) => (
                   <li key={c} className="flex items-center justify-between gap-2">
                     <code className="text-[12.5px] text-ink">{c}</code>
-                    {["employee_code", "full_name", "phone", "role", "site_codes", "shift_name"].includes(c) && <Badge tone="blue">Required</Badge>}
+                    {["employee_code", "full_name", "phone"].includes(c) && <Badge tone="blue">Required</Badge>}
                   </li>
                 ))}
               </ul>
               <p className="mt-4 text-[12.5px] leading-5 text-muted">
                 Phone as <code>+91XXXXXXXXXX</code>. Email is required for ADMIN and MANAGER. Separate several site codes with <code>|</code>. Dates as YYYY-MM-DD.
               </p>
-              <Button variant="secondary" className="mt-4 w-full" onClick={() => downloadText("worktrack-users-template.csv", templateCsv())}>
+              <Button variant="secondary" className="mt-4 w-full" onClick={downloadTemplate}>
                 <Download size={16} /> Download template
               </Button>
             </div>
@@ -221,6 +252,18 @@ export default function BulkImportPage() {
               {fileName} · {rows.length} rows{rows.length > PREVIEW_ROWS ? ` · showing first ${PREVIEW_ROWS}, all rows are validated` : ""}
             </span>
           </div>
+
+          {checking && (
+            <p className="mb-3 flex items-center gap-2 text-[13px] text-muted">
+              <Loader2 size={14} className="animate-spin text-primary" /> Checking rows with the server…
+            </p>
+          )}
+          {(check.error || importError) && !checking && (
+            <div role="alert" className="mb-5 flex items-center gap-2.5 rounded-[var(--radius-card)] border border-danger/30 bg-danger-soft px-4 py-3 text-[13.5px] text-[#b3343e]">
+              <CircleAlert size={18} />
+              {importError ?? errorMessage(check.error)}
+            </div>
+          )}
 
           {errorCells > 0 ? (
             <div className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-card)] border border-danger bg-white px-5 py-4">
@@ -315,8 +358,8 @@ export default function BulkImportPage() {
             <Button variant="secondary" onClick={reset}>Cancel</Button>
             <div className="flex items-center gap-4">
               {errorRows > 0 && <span className="text-[13px] text-muted">{errorRows} {errorRows === 1 ? "row" : "rows"} with errors will be skipped</span>}
-              <Button onClick={runImport} disabled={!rows.length || errorRows === rows.length}>
-                Import {rows.length - errorRows} {rows.length - errorRows === 1 ? "user" : "users"}
+              <Button onClick={runImport} disabled={!rows.length || errorRows === rows.length || checking || !!check.error || importing}>
+                {importing ? "Importing…" : `Import ${rows.length - errorRows} ${rows.length - errorRows === 1 ? "user" : "users"}`}
               </Button>
             </div>
           </div>

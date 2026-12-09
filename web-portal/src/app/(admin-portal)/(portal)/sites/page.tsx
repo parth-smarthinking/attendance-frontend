@@ -28,7 +28,9 @@ import {
 } from "@/components/shared/ui";
 import { ActiveBadge } from "@/components/shared/ui/status";
 import { cn } from "@/lib/cn";
-import { sites as seedSites } from "@/lib/mock-data";
+import { errorNotice, LoadState, PageNotice, type Notice } from "@/components/admin-portal/PageNotice";
+import { listSites, updateSite } from "@/lib/admin-portal/api";
+import { useAsync } from "@/lib/use-async";
 import type { Site } from "@/lib/types";
 
 type View = "map" | "table";
@@ -37,7 +39,10 @@ const PAGE_SIZE = 10;
 
 /** W11 — Sites list: map with all fences + side list, or the BRD table. */
 export default function SitesPage() {
-  const [sites, setSites] = useState<Site[]>(seedSites);
+  const { data, error, loading, reload } = useAsync(listSites, []);
+  const sites = useMemo<Site[]>(() => data ?? [], [data]);
+  const [notice, setNotice] = useState<Notice>(null);
+  const [busy, setBusy] = useState(false);
   const [view, setView] = useState<View>("map");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -84,11 +89,20 @@ export default function SitesPage() {
     setPage(1);
   };
 
-  const applyStatusChange = () => {
+  const applyStatusChange = async () => {
     if (!confirm) return;
     const next = confirm.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
-    setSites((list) => list.map((s) => (s.id === confirm.id ? { ...s, status: next } : s)));
-    setConfirm(null);
+    setBusy(true);
+    try {
+      await updateSite(confirm.id, { status: next });
+      setNotice({ tone: "success", text: `Site "${confirm.name}" ${next === "ACTIVE" ? "activated" : "deactivated"}.` });
+      reload();
+    } catch (e) {
+      setNotice(errorNotice(e, "Couldn't change the site."));
+    } finally {
+      setBusy(false);
+      setConfirm(null);
+    }
   };
 
   const viewOnMap = (id: string) => {
@@ -119,7 +133,11 @@ export default function SitesPage() {
         }
       />
 
-      {view === "map" ? (
+      <PageNotice notice={notice} onDismiss={() => setNotice(null)} />
+
+      {!data ? (
+        <LoadState loading={loading} error={error} onRetry={reload} label="sites" />
+      ) : view === "map" ? (
         <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
           <Card className="overflow-hidden">
             <div className="isolate h-[660px]">
@@ -301,7 +319,7 @@ export default function SitesPage() {
         footer={
           <>
             <Button variant="secondary" onClick={() => setConfirm(null)}>Cancel</Button>
-            <Button variant={confirm?.status === "ACTIVE" ? "danger" : "success"} onClick={applyStatusChange}>
+            <Button variant={confirm?.status === "ACTIVE" ? "danger" : "success"} onClick={applyStatusChange} disabled={busy}>
               {confirm?.status === "ACTIVE" ? "Deactivate" : "Activate"}
             </Button>
           </>

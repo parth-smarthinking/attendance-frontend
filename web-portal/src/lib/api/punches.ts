@@ -1,18 +1,9 @@
-/** Punch payloads (BRD 7.6). Used by W5 Punches, the punch cards on W4 and the review modal. */
+/** Punch payloads (BRD 7.6). Used by W5 Punches and the day detail (W4). */
 
-import type {
-  DateRangeQuery,
-  Id,
-  IsoDateTime,
-  LatLngDto,
-  ListQuery,
-  PunchType,
-  SiteRef,
-  UserRef,
-} from "./common";
-import type { PunchReview, PunchSource } from "@/lib/types";
+import type { DateRangeQuery, Id, IsoDateTime, ListQuery, PunchType, SiteRef, UserRef } from "./common";
+import type { Platform, PunchReview, PunchSource } from "@/lib/types";
 
-/* ---------- GET /punches ---------- */
+/* ---------- GET /punches  (default range: today) ---------- */
 
 export interface PunchListQuery extends ListQuery, DateRangeQuery {
   user_id?: Id;
@@ -24,33 +15,36 @@ export interface PunchListQuery extends ListQuery, DateRangeQuery {
 
 export interface PunchDto {
   id: Id;
-  user: UserRef;
   attendance_day_id: Id;
+  user: UserRef;
   punch_type: PunchType;
   source: PunchSource;
+  is_offline: boolean;
+  synced_at: IsoDateTime | null;
   server_time: IsoDateTime;
   device_time: IsoDateTime | null;
-  location_time: IsoDateTime | null;
-  location: LatLngDto | null;
-  accuracy_m: number | null;
-  altitude_m: number | null;
+  time_mismatch: boolean;
   site: SiteRef | null;
   distance_from_site_m: number | null;
-  device: { id: Id; model: string | null; platform: "ANDROID" | "IOS" } | null;
-  /** 5-minute signed URL; null when there is no selfie or it passed retention. */
-  selfie_url: string | null;
-  selfie_deleted_at: IsoDateTime | null;
-  time_mismatch: boolean;
+  accuracy_m: number | null;
+  latitude: number | null;
+  longitude: number | null;
+  device: { model: string | null; platform: Platform } | null;
+  /** Storage key; null once retention deleted it. Show it through GET /files/signed-url. */
+  selfie_key: string | null;
   review_status: PunchReview;
-  reviewed_by: UserRef | null;
-  created_by: UserRef | null;
-  app_version: string | null;
+  review_remark: string | null;
 }
 
 /* ---------- PATCH /punches/:id/review  (Admin) ---------- */
 
 export interface PunchReviewRequest {
   review_status: Exclude<PunchReview, "NONE">;
-  remark?: string | null;
+  remark?: string;
 }
-export type PunchReviewResponse = PunchDto;
+export interface PunchReviewResponse {
+  id: Id;
+  review_status: PunchReview;
+  review_remark: string | null;
+  reviewed_at: IsoDateTime;
+}

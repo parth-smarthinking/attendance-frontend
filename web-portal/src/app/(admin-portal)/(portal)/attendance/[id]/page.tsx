@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ArrowLeft, CalendarX2, CheckCircle2, Clock, History, MapPin, PencilLine, Timer } from "lucide-react";
 
 import { PageHeader } from "@/components/shared/layout/PageHeader";
@@ -22,10 +22,22 @@ import { STATUS_META, StatusBadge } from "@/components/shared/ui/status";
 import { GeoMap, type MapFence, type MapPin as GeoPin } from "@/components/shared/map/GeoMap";
 import { DayFlags } from "@/components/admin-portal/attendance/DayFlags";
 import { PunchCard } from "@/components/admin-portal/attendance/PunchCard";
-import { isoFromIst, istHHmm, istMinutes } from "@/components/admin-portal/attendance/utils";
+import { isoFromIst, istHHmm } from "@/components/admin-portal/attendance/utils";
+import { LoadState, PageNotice, errorNotice, type Notice } from "@/components/admin-portal/PageNotice";
+import {
+  editAttendanceDay,
+  getAttendanceDay,
+  listAuditFor,
+  reviewPunch,
+  toAttendanceEditRequest,
+  toDayRow,
+  type DayRow,
+} from "@/lib/admin-portal/api";
+import { useRefData } from "@/lib/admin-portal/ref-data";
+import { errorMessage, isApiError, type AttendanceDayDetailDto } from "@/lib/api";
 import { fmtDateTime, fmtLongDate, fmtMinutes, fmtTime, humanize } from "@/lib/format";
-import { attendanceDays, auditLogs, deptById, punchById, shiftById, siteById, userById } from "@/lib/mock-data";
-import type { AttendanceDay, AttendanceStatus, AuditLog, PunchReview } from "@/lib/types";
+import { useAsync } from "@/lib/use-async";
+import type { AttendanceStatus, AuditLog, PunchReview } from "@/lib/types";
 
 const STATUSES = Object.keys(STATUS_META) as AttendanceStatus[];
 
@@ -33,9 +45,10 @@ const STATUSES = Object.keys(STATUS_META) as AttendanceStatus[];
 export default function AttendanceDayPage() {
   const params = useParams<{ id: string }>();
   const id = decodeURIComponent(String(params.id ?? ""));
-  const original = attendanceDays.find((d) => d.id === id);
+  const { data, error, loading, reload } = useAsync(() => getAttendanceDay(id), [id]);
+  const notFound = isApiError(error) && (error.code === "NOT_FOUND" || error.code === "VALIDATION_ERROR");
 
-  if (!original) {
+  if (notFound) {
     return (
       <>
         <PageHeader
@@ -43,7 +56,7 @@ export default function AttendanceDayPage() {
           breadcrumbs={[{ label: "Attendance", href: "/attendance" }, { label: "Not found" }]}
         />
         <Card>
-          <EmptyState icon={<CalendarX2 size={28} />} title="Attendance record not found" text={`No attendance day exists with id "${id}".`} />
+          <EmptyState icon={<CalendarX2 size={28} />} title="Attendance record not found" text="This attendance day doesn't exist or was removed." />
           <div className="flex justify-center pb-10">
             <LinkButton href="/attendance" variant="secondary">
               <ArrowLeft size={16} /> Back to attendance
@@ -53,39 +66,62 @@ export default function AttendanceDayPage() {
       </>
     );
   }
-  return <DayDetail key={original.id} original={original} />;
+  if (!data) {
+    return (
+      <>
+        <PageHeader title="Attendance day" breadcrumbs={[{ label: "Attendance", href: "/attendance" }, { label: "Loading" }]} />
+        <LoadState loading={loading} error={error} onRetry={reload} label="this attendance day" />
+      </>
+    );
+  }
+  return <DayDetail key={data.id} initial={data} />;
 }
 
-function DayDetail({ original }: { original: AttendanceDay }) {
-  const [day, setDay] = useState<AttendanceDay>(original);
-  const user = userById(day.userId)!;
+function DayDetail({ initial }: { initial: AttendanceDayDetailDto }) {
+  const [dto, setDto] = useState(initial);
+  const day = toDayRow(dto);
+  const user = day.user;
+  const { shiftById, siteById } = useRefData();
   const shift = shiftById(day.shiftId);
-  const inPunch = punchById(day.checkInPunchId);
-  const outPunch = punchById(day.checkOutPunchId);
-  const [reviews, setReviews] = useState<Record<string, PunchReview>>({
-    ...(inPunch ? { [inPunch.id]: inPunch.review } : {}),
-    ...(outPunch ? { [outPunch.id]: outPunch.review } : {}),
-  });
-  const [localHistory, setLocalHistory] = useState<AuditLog[]>([]);
+  const inPunch = dto.punches.find((p) => p.punch_type === "CHECK_IN");
+  const outPunch = [...dto.punches].reverse().find((p) => p.punch_type === "CHECK_OUT");
+  const [reviews, setReviews] = useState<Record<string, PunchReview>>({});
+  const reviewOf = (p: typeof inPunch) => (p ? (reviews[p.id] ?? p.review_status) : "NONE");
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [notice, setNotice] = useState<Notice>(null);
+  const { data: historyData, reload: reloadHistory } = useAsync(() => listAuditFor("attendance_day", dto.id), [dto.id]);
+  const history = historyData ?? [];
 
   // Deep link from the list's Edit action (#edit)
   useEffect(() => {
     if (window.location.hash === "#edit") document.getElementById("edit")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, []);
 
-  const site = siteById(day.checkInSiteId) ?? siteById(user.primarySiteId);
+  const review = async (punchId: string, r: Exclude<PunchReview, "NONE">) => {
+    setReviewBusy(true);
+    try {
+      const res = await reviewPunch(punchId, r);
+      setReviews((prev) => ({ ...prev, [punchId]: res.review_status }));
+      setNotice({ tone: "success", text: `Punch marked ${r === "VERIFIED" ? "verified" : "suspicious"}.` });
+    } catch (e) {
+      setNotice(errorNotice(e, "Couldn't save the review."));
+    } finally {
+      setReviewBusy(false);
+    }
+  };
+
+  const site = siteById(day.checkInSiteId) ?? siteById(day.checkOutSiteId);
   const fences: MapFence[] = site
     ? [{ id: site.id, name: site.name, type: site.geofenceType, center: site.center, radiusM: site.radiusM, polygon: site.polygon, highlight: true }]
     : [];
-  const pins: GeoPin[] = [
-    inPunch?.location && { id: inPunch.id, position: inPunch.location, label: `Check-in · ${fmtTime(inPunch.serverTime)}`, color: "#16a477", accuracyM: inPunch.accuracyM },
-    outPunch?.location && { id: outPunch.id, position: outPunch.location, label: `Check-out · ${fmtTime(outPunch.serverTime)}`, color: "#173b75", accuracyM: outPunch.accuracyM },
-  ].filter(Boolean) as GeoPin[];
-
-  const history = useMemo(
-    () => [...localHistory, ...auditLogs.filter((a) => a.entityType === "attendance_day" && a.entityId === day.id)],
-    [localHistory, day.id],
-  );
+  const pins: GeoPin[] = dto.map.points.map((pt) => ({
+    id: pt.punch_id,
+    position: { lat: pt.lat, lng: pt.lng },
+    label: `${pt.punch_type === "CHECK_IN" ? "Check-in" : "Check-out"} · ${fmtTime(dto.punches.find((p) => p.id === pt.punch_id)?.server_time ?? null)}`,
+    color: pt.punch_type === "CHECK_IN" ? "#16a477" : "#173b75",
+    accuracyM: pt.accuracy_m,
+  }));
+  const center = site?.center ?? pins[0]?.position;
 
   return (
     <>
@@ -100,6 +136,8 @@ function DayDetail({ original }: { original: AttendanceDay }) {
         }
       />
 
+      <PageNotice notice={notice} onDismiss={() => setNotice(null)} />
+
       {/* Header card: employee, date, shift, status */}
       <Card className="mb-6">
         <div className="flex flex-wrap items-center gap-6 px-5 py-4">
@@ -108,13 +146,18 @@ function DayDetail({ original }: { original: AttendanceDay }) {
             <div>
               <p className="text-[17px] font-semibold text-ink">{user.fullName}</p>
               <p className="text-[13px] text-muted">
-                {user.employeeCode} · {user.designation} · {deptById(user.departmentId)?.name}
+                {user.employeeCode}
+                {day.departmentName ? ` · ${day.departmentName}` : ""}
               </p>
             </div>
           </div>
-          <HeaderStat icon={<Clock size={16} />} label="Shift" value={shift ? `${shift.name} · ${shift.start}–${shift.end}` : "–"} />
+          <HeaderStat
+            icon={<Clock size={16} />}
+            label="Shift"
+            value={dto.shift ? `${dto.shift.name}${shift ? ` · ${shift.start}–${shift.end}` : ""}` : "–"}
+          />
           <HeaderStat icon={<Timer size={16} />} label="Worked" value={day.checkInAt && !day.checkOutAt ? "In progress" : fmtMinutes(day.workedMinutes)} />
-          <HeaderStat icon={<MapPin size={16} />} label="Site" value={site?.name ?? "–"} />
+          <HeaderStat icon={<MapPin size={16} />} label="Site" value={day.checkInSiteName ?? day.checkOutSiteName ?? "–"} />
           <div className="flex items-center gap-3">
             <StatusBadge status={day.status} />
             <DayFlags day={day} />
@@ -123,7 +166,7 @@ function DayDetail({ original }: { original: AttendanceDay }) {
         <div className="grid grid-cols-2 border-t border-line text-[13px] sm:grid-cols-4">
           <Mini label="Check-in" value={fmtTime(day.checkInAt)} />
           <Mini label="Check-out" value={fmtTime(day.checkOutAt)} />
-          <Mini label="Late by" value={day.lateMinutes ? `${day.lateMinutes} min` : "–"} warn={day.lateMinutes > (shift?.graceMin ?? 0)} />
+          <Mini label="Late by" value={day.lateMinutes ? `${day.lateMinutes} min` : "–"} warn={day.isLate} />
           <Mini label="Early exit" value={day.checkOutAt && day.earlyExitMinutes ? `${day.earlyExitMinutes} min` : "–"} last />
         </div>
       </Card>
@@ -132,16 +175,20 @@ function DayDetail({ original }: { original: AttendanceDay }) {
         <PunchCard
           type="CHECK_IN"
           punch={inPunch}
-          user={user}
-          review={inPunch ? reviews[inPunch.id] : "NONE"}
-          onReview={(r) => inPunch && setReviews({ ...reviews, [inPunch.id]: r })}
+          userName={user.fullName}
+          profileUrl={dto.profile_photo_url}
+          review={reviewOf(inPunch)}
+          busy={reviewBusy}
+          onReview={(r) => inPunch && review(inPunch.id, r)}
         />
         <PunchCard
           type="CHECK_OUT"
           punch={outPunch}
-          user={user}
-          review={outPunch ? reviews[outPunch.id] : "NONE"}
-          onReview={(r) => outPunch && setReviews({ ...reviews, [outPunch.id]: r })}
+          userName={user.fullName}
+          profileUrl={dto.profile_photo_url}
+          review={reviewOf(outPunch)}
+          busy={reviewBusy}
+          onReview={(r) => outPunch && review(outPunch.id, r)}
         />
       </div>
 
@@ -159,39 +206,21 @@ function DayDetail({ original }: { original: AttendanceDay }) {
           }
         />
         <div className="h-[420px]">
-          <GeoMap fences={fences} pins={pins} center={site?.center} zoom={17} fitBounds />
+          {center ? (
+            <GeoMap fences={fences} pins={pins} center={center} zoom={17} fitBounds />
+          ) : (
+            <EmptyState icon={<MapPin size={28} />} title="No location" text="This day has no punch with a location." />
+          )}
         </div>
       </Card>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_1fr]">
         <EditPanel
           day={day}
-          onSave={(next, reason) => {
-            const before: Record<string, unknown> = {};
-            const after: Record<string, unknown> = {};
-            (["checkInAt", "checkOutAt", "status"] as const).forEach((k) => {
-              if (day[k] !== next[k]) {
-                before[k] = day[k];
-                after[k] = next[k];
-              }
-            });
-            setDay(next);
-            setLocalHistory((h) => [
-              {
-                id: -(h.length + 1),
-                createdAt: new Date().toISOString(),
-                actorId: "u2",
-                action: "EDIT_ATTENDANCE",
-                entityType: "attendance_day",
-                entityId: day.id,
-                entityLabel: `${user.employeeCode} · ${day.date}`,
-                reason,
-                ipAddress: "10.0.4.21",
-                before,
-                after,
-              },
-              ...h,
-            ]);
+          finalized={dto.is_finalized}
+          onSave={async (next, reason) => {
+            setDto(await editAttendanceDay(dto.id, toAttendanceEditRequest(day, next, reason)));
+            reloadHistory();
           }}
         />
         <HistoryCard entries={history} />
@@ -230,21 +259,34 @@ function Legend({ color, label }: { color: string; label: string }) {
   );
 }
 
-function EditPanel({ day, onSave }: { day: AttendanceDay; onSave: (next: AttendanceDay, reason: string) => void }) {
+function EditPanel({
+  day,
+  finalized,
+  onSave,
+}: {
+  day: DayRow;
+  finalized: boolean;
+  onSave: (next: Pick<DayRow, "checkInAt" | "checkOutAt" | "status">, reason: string) => Promise<void>;
+}) {
   const [checkIn, setCheckIn] = useState(istHHmm(day.checkInAt));
   const [checkOut, setCheckOut] = useState(istHHmm(day.checkOutAt));
   const [status, setStatus] = useState<AttendanceStatus>(day.status);
   const [reason, setReason] = useState("");
-  const [errors, setErrors] = useState<{ reason?: string; time?: string }>({});
+  const [errors, setErrors] = useState<{ reason?: string; time?: string; form?: string }>({});
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const dirty = checkIn !== istHHmm(day.checkInAt) || checkOut !== istHHmm(day.checkOutAt) || status !== day.status;
 
-  const save = () => {
+  /** PATCH /attendance/:id. New times become MANUAL punches; the server recalculates worked/late minutes. */
+  const save = async () => {
     const e: typeof errors = {};
+    if (!dirty) e.form = "Change a time or the status first.";
     if (!reason.trim()) e.reason = "A reason is required for every manual attendance edit.";
     else if (reason.trim().length < 5) e.reason = "Please describe the reason (at least 5 characters).";
+    else if (reason.trim().length > 255) e.reason = "Keep the reason under 255 characters.";
     if (checkOut && !checkIn) e.time = "Check-out needs a check-in time.";
+    if ((day.checkInAt && !checkIn) || (day.checkOutAt && !checkOut)) e.time = "A recorded time can be changed but not removed.";
     setErrors(e);
     setSaved(false);
     if (Object.keys(e).length) return;
@@ -257,26 +299,22 @@ function EditPanel({ day, onSave }: { day: AttendanceDay; onSave: (next: Attenda
       d.setUTCDate(d.getUTCDate() + 1);
       checkOutAt = d.toISOString();
     }
-    const worked = checkInAt && checkOutAt ? Math.round((Date.parse(checkOutAt) - Date.parse(checkInAt)) / 60000) : 0;
-    const shift = shiftById(day.shiftId);
-    const [sh, sm] = (shift?.start ?? "00:00").split(":").map(Number);
-    const lateMinutes = checkInAt ? Math.max(0, istMinutes(checkInAt) - (sh * 60 + sm)) : 0;
-    onSave(
-      {
-        ...day,
-        checkInAt,
-        checkOutAt,
-        status,
-        workedMinutes: worked,
-        lateMinutes,
-        earlyExitMinutes: checkOutAt && shift ? Math.max(0, shift.fullDayMin - worked) : 0,
-        isManuallyEdited: true,
-        isAutoCheckout: checkOutAt === day.checkOutAt ? day.isAutoCheckout : false,
-      },
-      reason.trim(),
-    );
-    setReason("");
-    setSaved(true);
+    // Unchanged fields keep the original ISO value so they aren't sent.
+    const next = {
+      checkInAt: checkIn === istHHmm(day.checkInAt) ? day.checkInAt : checkInAt,
+      checkOutAt: checkOut === istHHmm(day.checkOutAt) ? day.checkOutAt : checkOutAt,
+      status,
+    };
+    setSaving(true);
+    try {
+      await onSave(next, reason.trim());
+      setReason("");
+      setSaved(true);
+    } catch (err) {
+      setErrors({ form: errorMessage(err, "Couldn't save the change.") });
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -284,6 +322,16 @@ function EditPanel({ day, onSave }: { day: AttendanceDay; onSave: (next: Attenda
       <div id="edit" className="scroll-mt-24" />
       <CardHeader title="Edit attendance" subtitle="Admin only · every change is written to the audit log" icon={<PencilLine size={18} />} />
       <div className="space-y-4 px-5 py-4">
+        {finalized && (
+          <p className="rounded-[var(--radius-control)] bg-warning-soft px-3 py-2.5 text-[13px] text-[#a86a10]">
+            This day is finalized for payroll; the server may refuse changes.
+          </p>
+        )}
+        {errors.form && (
+          <p role="alert" className="rounded-[var(--radius-control)] bg-danger-soft px-3 py-2.5 text-[13px] text-danger">
+            {errors.form}
+          </p>
+        )}
         {saved && (
           <div className="flex items-center gap-2 rounded-[var(--radius-control)] bg-success-soft px-3 py-2.5 text-[13px] font-medium text-[#0f7a58]">
             <CheckCircle2 size={16} /> Attendance updated and added to history.
@@ -328,11 +376,12 @@ function EditPanel({ day, onSave }: { day: AttendanceDay; onSave: (next: Attenda
               setStatus(day.status);
               setReason("");
               setErrors({});
+              setSaved(false);
             }}
           >
             Reset
           </Button>
-          <Button onClick={save}>Save changes</Button>
+          <Button onClick={save} disabled={saving}>{saving ? "Saving…" : "Save changes"}</Button>
         </div>
       </div>
     </Card>
@@ -345,6 +394,8 @@ const FIELD_LABEL: Record<string, string> = {
   check_in_at: "Check-in",
   check_out_at: "Check-out",
   status: "Status",
+  worked_minutes: "Worked minutes",
+  late_minutes: "Late minutes",
 };
 
 function fmtValue(key: string, v: unknown) {
@@ -363,8 +414,11 @@ function HistoryCard({ entries }: { entries: AuditLog[] }) {
       ) : (
         <ol className="divide-y divide-line">
           {entries.map((a) => {
-            const actor = userById(a.actorId);
-            const keys = [...new Set([...Object.keys(a.before ?? {}), ...Object.keys(a.after ?? {})])];
+            const actor = a.actorId ? { fullName: a.actorName ?? "Unknown" } : null;
+            // before/after hold the whole day; show only the fields an admin edits that changed.
+            const keys = Object.keys(FIELD_LABEL).filter(
+              (k) => (a.before?.[k] !== undefined || a.after?.[k] !== undefined) && JSON.stringify(a.before?.[k]) !== JSON.stringify(a.after?.[k]),
+            );
             return (
               <li key={a.id} className="flex gap-3 px-5 py-4">
                 <Avatar name={actor?.fullName ?? "System"} size={32} />

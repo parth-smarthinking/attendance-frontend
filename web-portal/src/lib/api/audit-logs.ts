@@ -45,19 +45,19 @@ export interface AuditLogListQuery extends ListQuery, DateRangeQuery {
 }
 
 export interface AuditLogDto {
-  id: number;
+  /** bigint as a string */
+  id: string;
   created_at: IsoDateTime;
-  /** null for system jobs (auto check-out, retention) */
+  /** null for system jobs (auto check-out, retention) and failed logins */
   actor: UserRef | null;
   actor_role: Role | null;
   action: AuditAction;
   entity_type: AuditEntityType;
   entity_id: string | null;
-  /** Human label of the entity, e.g. "Meera Shah · 2026-12-07". Assumed; else build it client side. */
-  entity_label?: string | null;
-  before_data: Record<string, unknown> | null;
-  after_data: Record<string, unknown> | null;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
   reason: string | null;
   ip_address: string | null;
   user_agent: string | null;
+  request_id: string | null;
 }

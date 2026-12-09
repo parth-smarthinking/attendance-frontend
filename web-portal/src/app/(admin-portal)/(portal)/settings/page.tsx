@@ -1,14 +1,17 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Camera, CircleCheck, ClipboardList, Globe, KeyRound, Lock, MapPin, RotateCcw, Save, ShieldCheck, Smartphone, X, type LucideIcon } from "lucide-react";
+import { AppWindow, Camera, CircleCheck, ClipboardList, Globe, KeyRound, Lock, MapPin, RotateCcw, Save, ShieldCheck, Smartphone, X, type LucideIcon } from "lucide-react";
 
 import { PageHeader } from "@/components/shared/layout/PageHeader";
 import { SettingField, settingLabel, validateSetting, type SettingValue } from "@/components/admin-portal/settings/SettingField";
 import { Badge, Button, Card, CardHeader } from "@/components/shared/ui";
 import { cn } from "@/lib/cn";
 import { fmtRole } from "@/lib/format";
-import { settings } from "@/lib/mock-data";
+import { LoadState } from "@/components/admin-portal/PageNotice";
+import { listSettings, updateSettings } from "@/lib/admin-portal/api";
+import { errorMessage, isApiError } from "@/lib/api";
+import { useAsync } from "@/lib/use-async";
 import { useCurrentAdmin } from "@/lib/admin-portal/session";
 import type { Setting } from "@/lib/types";
 
@@ -21,42 +24,76 @@ const GROUPS: { group: Group; icon: LucideIcon; text: string }[] = [
   { group: "Selfie", icon: Camera, text: "Selfie storage and retention" },
   { group: "Devices", icon: Smartphone, text: "Device binding and approval" },
   { group: "Security", icon: KeyRound, text: "OTP login limits" },
+  { group: "App", icon: AppWindow, text: "Minimum app version and privacy policy" },
   { group: "General", icon: Globe, text: "Business timezone" },
 ];
 
-const initialValues = (): Values => Object.fromEntries(settings.map((s) => [s.key, s.value]));
+const valuesOf = (list: Setting[]): Values => Object.fromEntries(list.map((s) => [s.key, s.value]));
 
 /** W16 — System settings (Super Admin only). Saving writes an audit entry per changed key. */
 export default function SettingsPage() {
   const admin = useCurrentAdmin();
   const canEdit = admin.role === "SUPER_ADMIN";
   const [group, setGroup] = useState<Group>("Location");
-  const [saved, setSaved] = useState<Values>(initialValues);
-  const [values, setValues] = useState<Values>(initialValues);
+  const { data, error, loading, reload } = useAsync(listSettings, []);
+  const [fresh, setFresh] = useState<Setting[] | null>(null);
+  const settings = useMemo(() => fresh ?? data ?? [], [fresh, data]);
+  const saved = useMemo(() => valuesOf(settings), [settings]);
+  const [edits, setEdits] = useState<Values>({});
+  const values = useMemo(() => ({ ...saved, ...edits }), [saved, edits]);
   const [banner, setBanner] = useState<string[] | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
 
-  const dirtyKeys = useMemo(() => settings.filter((s) => values[s.key] !== saved[s.key]).map((s) => s.key), [values, saved]);
-  const errors = useMemo(() => Object.fromEntries(settings.map((s) => [s.key, validateSetting(s, values[s.key])])), [values]);
+  const dirtyKeys = useMemo(() => settings.filter((s) => values[s.key] !== saved[s.key]).map((s) => s.key), [settings, values, saved]);
+  const errors = useMemo(
+    () => Object.fromEntries(settings.map((s) => [s.key, validateSetting(s, values[s.key]) ?? serverErrors[s.key] ?? null])),
+    [settings, values, serverErrors],
+  );
   const hasErrors = Object.values(errors).some(Boolean);
   const meta = GROUPS.find((g) => g.group === group)!;
   const groupSettings = settings.filter((s) => s.group === group);
 
   const change = (key: string, v: SettingValue) => {
-    setValues((prev) => ({ ...prev, [key]: v }));
+    setEdits((prev) => ({ ...prev, [key]: v }));
+    setServerErrors(({ [key]: _drop, ...rest }) => rest);
     setBanner(null);
   };
 
-  const save = () => {
+  /** PATCH /settings with only the changed keys; the server validates and audits them. */
+  const save = async () => {
     if (!canEdit || hasErrors || !dirtyKeys.length) return;
-    // PUT /settings/:key for each dirty key — the API writes one audit_logs row (action UPDATE, entity setting) per key.
-    setSaved(values);
-    setBanner(dirtyKeys);
+    setSaving(true);
+    setSaveError("");
+    try {
+      const keys = dirtyKeys;
+      setFresh(await updateSettings(Object.fromEntries(keys.map((k) => [k, values[k]]))));
+      setEdits({});
+      setBanner(keys);
+    } catch (e) {
+      const fields = isApiError(e) ? ((e.details as { fields?: { field: string; message: string }[] }).fields ?? []) : [];
+      setServerErrors(Object.fromEntries(fields.filter((f) => typeof f === "object").map((f) => [f.field, f.message])));
+      setSaveError(errorMessage(e, "Couldn't save the settings."));
+    } finally {
+      setSaving(false);
+    }
   };
 
   const reset = () => {
-    setValues(saved);
+    setEdits({});
+    setServerErrors({});
     setBanner(null);
   };
+
+  if (!data) {
+    return (
+      <>
+        <PageHeader title="Settings" subtitle="System-wide rules for location, attendance, selfies, devices and login" breadcrumbs={[{ label: "Settings" }]} />
+        <LoadState loading={loading} error={error} onRetry={reload} label="settings" />
+      </>
+    );
+  }
 
   return (
     <>
@@ -91,12 +128,19 @@ export default function SettingsPage() {
         <div role="status" className="mb-6 flex items-start gap-3 rounded-[var(--radius-card)] border border-success/30 bg-success-soft px-4 py-3 text-[13.5px] text-[#0f7a58]">
           <CircleCheck size={18} className="mt-0.5 shrink-0" />
           <span className="flex-1">
-            Saved {banner.length} setting{banner.length > 1 ? "s" : ""}: {banner.map(settingLabel).join(", ")}. An audit entry (UPDATE · setting) was written
-            for each change with the old and new value.
+            Saved {banner.length} setting{banner.length > 1 ? "s" : ""}: {banner.map(settingLabel).join(", ")}. The change is recorded in the audit log
+            with the old and new values.
           </span>
           <button type="button" onClick={() => setBanner(null)} aria-label="Dismiss" className="opacity-70 hover:opacity-100">
             <X size={16} />
           </button>
+        </div>
+      )}
+
+      {saveError && (
+        <div role="alert" className="mb-6 flex items-start gap-3 rounded-[var(--radius-card)] border border-danger/30 bg-danger-soft px-4 py-3 text-[13.5px] text-danger">
+          <X size={18} className="mt-0.5 shrink-0" />
+          <span>{saveError}</span>
         </div>
       )}
 
@@ -151,15 +195,15 @@ export default function SettingsPage() {
             </div>
 
             <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-              <Button type="submit" size="lg" className="flex-1" disabled={!canEdit || !dirtyKeys.length || hasErrors}>
-                <Save size={16} /> Save changes{dirtyKeys.length ? ` (${dirtyKeys.length})` : ""}
+              <Button type="submit" size="lg" className="flex-1" disabled={!canEdit || !dirtyKeys.length || hasErrors || saving}>
+                <Save size={16} /> {saving ? "Saving…" : "Save changes"}{dirtyKeys.length ? ` (${dirtyKeys.length})` : ""}
               </Button>
               <Button variant="secondary" size="lg" onClick={reset} disabled={!dirtyKeys.length}>
                 <RotateCcw size={16} /> Reset
               </Button>
             </div>
             <p className="mt-3 text-[12px] text-muted">
-              Save applies changes across all groups. Changes take effect on the next punch; values are not persisted in this demo.
+              Save applies changes across all groups. Changes take effect on the next punch.
             </p>
           </form>
         </Card>

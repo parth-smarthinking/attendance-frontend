@@ -7,15 +7,24 @@ import { ChevronDown, ChevronRight, Home, ScrollText } from "lucide-react";
 import { ActivityBreakdown } from "@/components/admin-portal/audit/ActivityBreakdown";
 import { AuditDiff } from "@/components/admin-portal/audit/AuditDiff";
 import { actionTone, changedKeys, entityHref, inRange, RANGE_OPTIONS, type AuditRange } from "@/components/admin-portal/audit/audit-meta";
-import { downloadCsv } from "@/components/admin-portal/reports/report-defs";
 import { Badge, Card, EmptyState, Pagination, PersonCell, Segmented, Select, Table, Td, Th } from "@/components/shared/ui";
 import { cn } from "@/lib/cn";
 import { fmtDate, fmtDateOfIso, fmtRole, humanize } from "@/lib/format";
-import { auditLogs, TODAY, userById } from "@/lib/mock-data";
+import { LoadState } from "@/components/admin-portal/PageNotice";
+import { downloadFile, listAuditLogs } from "@/lib/admin-portal/api";
+import { errorMessage } from "@/lib/api";
+import { todayIso, useToday } from "@/lib/today";
+import { useAsync } from "@/lib/use-async";
 import type { AuditLog } from "@/lib/types";
 
+/** First business date the API should return for a range ("all" = no limit). */
+const RANGE_DAYS: Record<AuditRange, number | null> = { "24h": 1, "7d": 7, "30d": 30, all: null };
+const fromFor = (range: AuditRange) => {
+  const days = RANGE_DAYS[range];
+  return days === null ? undefined : todayIso(new Date(Date.now() - days * 864e5));
+};
+
 const PAGE_SIZE = 20;
-const REF_END = Date.parse(`${TODAY}T23:59:59Z`);
 const COLS = 8;
 const NO_ACTOR = "__none";
 
@@ -23,9 +32,9 @@ const timeFmt = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hou
 const istDate = (iso: string) => new Date(Date.parse(iso) + 330 * 60000).toISOString().slice(0, 10);
 const prevDay = (ymd: string) => new Date(Date.parse(`${ymd}T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
 
-function dayLabel(ymd: string) {
-  if (ymd === TODAY) return "Today";
-  if (ymd === prevDay(TODAY)) return "Yesterday";
+function dayLabel(ymd: string, today: string) {
+  if (ymd === today) return "Today";
+  if (ymd === prevDay(today)) return "Yesterday";
   return fmtDate(ymd);
 }
 
@@ -39,14 +48,20 @@ export default function AuditLogPage() {
   const [expanded, setExpanded] = useState<Set<number>>(() => new Set());
   const [page, setPage] = useState(1);
 
-  const inWindow = useMemo(() => auditLogs.filter((l) => inRange(l.createdAt, range, REF_END)), [range]);
+  const TODAY = useToday();
+  const [exportError, setExportError] = useState("");
+  // Each range is one fetch; the 24h window is then trimmed to the exact last 24 hours.
+  const { data, error, loading, reload } = useAsync(async () => ({ logs: await listAuditLogs(fromFor(range)), at: Date.now() }), [range]);
+  const auditLogs = useMemo(() => data?.logs ?? [], [data]);
+  const inWindow = useMemo(() => auditLogs.filter((l) => inRange(l.createdAt, range, data?.at ?? 0)), [auditLogs, range, data]);
 
-  const entityTypes = useMemo(() => [...new Set(auditLogs.map((l) => l.entityType))].sort(), []);
-  const actions = useMemo(() => [...new Set(auditLogs.map((l) => l.action))].sort(), []);
-  const actors = useMemo(
-    () => [...new Set(auditLogs.map((l) => l.actorId ?? NO_ACTOR))].map((id) => ({ id, name: id === NO_ACTOR ? "Unknown (not signed in)" : (userById(id)?.fullName ?? id) })),
-    [],
-  );
+  const entityTypes = useMemo(() => [...new Set(auditLogs.map((l) => l.entityType))].sort(), [auditLogs]);
+  const actions = useMemo(() => [...new Set(auditLogs.map((l) => l.action))].sort(), [auditLogs]);
+  const actors = useMemo(() => {
+    const names = new Map<string, string>();
+    auditLogs.forEach((l) => names.set(l.actorId ?? NO_ACTOR, l.actorId ? (l.actorName ?? l.actorId) : "System / not signed in"));
+    return [...names].map(([id, name]) => ({ id, name }));
+  }, [auditLogs]);
 
   const breakdown = useMemo(() => {
     const m = new Map<string, number>();
@@ -89,26 +104,20 @@ export default function AuditLogPage() {
       return next;
     });
 
-  const exportCsv = () =>
-    downloadCsv(`audit-log_${range}.csv`, {
-      columns: ["Time", "Actor", "Role", "Action", "Entity type", "Entity id", "Entity", "Reason", "IP", "Before", "After"],
-      rows: rows.map((l) => {
-        const u = userById(l.actorId);
-        return [
-          l.createdAt,
-          u?.fullName ?? "Unknown",
-          u ? fmtRole(u.role) : "–",
-          l.action,
-          l.entityType,
-          l.entityId,
-          l.entityLabel,
-          l.reason ?? "",
-          l.ipAddress,
-          l.before ? JSON.stringify(l.before) : "",
-          l.after ? JSON.stringify(l.after) : "",
-        ];
-      }),
-    });
+  /** GET /audit-logs/export: the server builds the Excel file for the same range and filters. */
+  const exportCsv = async () => {
+    setExportError("");
+    try {
+      await downloadFile("/audit-logs/export", `audit-log_${range}.xlsx`, {
+        from: fromFor(range),
+        entity_type: entityType || undefined,
+        action: action || undefined,
+        actor_id: actorId && actorId !== NO_ACTOR ? actorId : undefined,
+      });
+    } catch (e) {
+      setExportError(errorMessage(e, "Couldn't export the audit log."));
+    }
+  };
 
   return (
     <>
@@ -176,6 +185,13 @@ export default function AuditLogPage() {
         </div>
       </div>
 
+      {exportError && <p role="alert" className="mt-3 text-[13px] text-danger">{exportError}</p>}
+
+      {!data ? (
+        <div className="mt-4">
+          <LoadState loading={loading} error={error} onRetry={reload} label="the audit log" />
+        </div>
+      ) : (
       <Card className="mt-4">
         <Table>
           <thead>
@@ -201,7 +217,7 @@ export default function AuditLogPage() {
                   <td colSpan={COLS} className="border-b border-line bg-[#f9fbfe] px-4 py-2">
                     <span className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wide text-primary">
                       <span className="h-2 w-2 rounded-full bg-primary" />
-                      {dayLabel(g.day)}
+                      {dayLabel(g.day, TODAY)}
                       <span className="font-normal normal-case tracking-normal text-muted">· {g.logs.length} event{g.logs.length > 1 ? "s" : ""}</span>
                     </span>
                   </td>
@@ -222,6 +238,7 @@ export default function AuditLogPage() {
         </Table>
         <Pagination page={page} pageSize={PAGE_SIZE} total={rows.length} onPage={setPage} />
       </Card>
+      )}
     </>
   );
 }
@@ -245,7 +262,7 @@ function FilterLabel({ label, children }: { label: string; children: React.React
 }
 
 function AuditRow({ log, open, onToggle }: { log: AuditLog; open: boolean; onToggle: () => void }) {
-  const actor = userById(log.actorId);
+  const actor = log.actorId ? { fullName: log.actorName ?? "Unknown", role: log.actorRole ?? null } : null;
   const href = entityHref(log);
   const keys = changedKeys(log);
   return (
@@ -267,7 +284,7 @@ function AuditRow({ log, open, onToggle }: { log: AuditLog; open: boolean; onTog
         </Td>
         <Td>
           {actor ? (
-            <PersonCell name={actor.fullName} sub={fmtRole(actor.role)} size={30} />
+            <PersonCell name={actor.fullName} sub={actor.role ? fmtRole(actor.role) : ""} size={30} />
           ) : (
             <span>
               <span className="block font-medium text-muted">Unknown</span>

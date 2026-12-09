@@ -4,7 +4,8 @@ import { CircleX } from "lucide-react";
 import { PersonCell } from "@/components/shared/ui";
 import { STATUS_META, StatusBadge } from "@/components/shared/ui/status";
 import { fmtDate, fmtTime } from "@/lib/format";
-import { shiftById, userById } from "@/lib/mock-data";
+import type { DayRow } from "@/lib/admin-portal/api";
+import { useRefData } from "@/lib/admin-portal/ref-data";
 import type { AttendanceDay } from "@/lib/types";
 
 import { istMinutes } from "./utils";
@@ -19,7 +20,8 @@ const tickLabel = (h: number) => (h === 0 || h === 24 ? "12 AM" : h === 12 ? "12
  * Timeline view of attendance days (layout after the "Attendance Timeline" reference):
  * one row per employee-day with a bar from check-in to check-out, coloured by status.
  */
-export function DayTimeline({ days, showDate }: { days: AttendanceDay[]; showDate?: boolean }) {
+export function DayTimeline({ days, showDate }: { days: DayRow[]; showDate?: boolean }) {
+  const { shiftById } = useRefData();
   return (
     <div className="overflow-x-auto">
       <div className="min-w-[880px]">
@@ -41,7 +43,7 @@ export function DayTimeline({ days, showDate }: { days: AttendanceDay[]; showDat
         </div>
 
         {days.map((d) => {
-          const u = userById(d.userId)!;
+          const u = d.user;
           const shift = shiftById(d.shiftId);
           const color = STATUS_META[d.status].color;
           const inMin = d.checkInAt ? istMinutes(d.checkInAt) : null;

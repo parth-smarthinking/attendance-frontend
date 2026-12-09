@@ -4,8 +4,7 @@ import { CalendarHeart } from "lucide-react";
 
 import { Badge, Card, EmptyState } from "@/components/shared/ui";
 import { fmtDate, fmtWeekday } from "@/lib/format";
-import { siteById } from "@/lib/mock-data";
-import type { Holiday } from "@/lib/types";
+import type { HolidayRow as Holiday } from "@/lib/admin-portal/api";
 
 /** "Upcoming holidays" side card list. */
 export function UpcomingHolidays({ holidays, today, onSelect }: { holidays: Holiday[]; today: string; onSelect: (h: Holiday) => void }) {
@@ -38,7 +37,7 @@ export function UpcomingHolidays({ holidays, today, onSelect }: { holidays: Holi
                 <Badge tone={h.isOptional ? "amber" : "blue"}>{h.isOptional ? "Optional" : "Full day"}</Badge>
               </div>
               <p className="mt-1.5 text-[14.5px] font-medium text-ink">{h.name}</p>
-              <p className="mt-0.5 text-[12px] text-subtle">{h.siteId ? siteById(h.siteId)?.name : "All sites"}</p>
+              <p className="mt-0.5 text-[12px] text-subtle">{h.siteId ? h.siteName : "All sites"}</p>
             </button>
           ))
         )}

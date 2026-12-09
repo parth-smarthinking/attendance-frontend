@@ -2,10 +2,18 @@
 
 import { FilterBar, Input, Select } from "@/components/shared/ui";
 import { fmtDate, humanize } from "@/lib/format";
-import { departments, sites } from "@/lib/mock-data";
-import type { BlockReason } from "@/lib/types";
+import type { BlockReason, Department, Site, User } from "@/lib/types";
 
-import { DATA_DATES, DATA_MONTHS, fmtMonth, trackedUsers, type ReportDef, type ReportFilters } from "./report-defs";
+import { fmtMonth, type ReportDef, type ReportFilters } from "./report-defs";
+
+/** This month and the 23 before it, newest first. */
+function lastMonths(today: string) {
+  const [y, m] = today.split("-").map(Number);
+  return Array.from({ length: 24 }, (_, i) => {
+    const d = new Date(Date.UTC(y, m - 1 - i, 1));
+    return d.toISOString().slice(0, 7);
+  });
+}
 
 const REASONS: BlockReason[] = [
   "LOCATION_OFF",
@@ -36,30 +44,33 @@ function Labeled({ label, children }: { label: string; children: React.ReactNode
 export function ReportFiltersBar({
   def,
   filters,
+  today,
+  sites,
+  departments,
+  users,
   onChange,
 }: {
   def: ReportDef;
   filters: ReportFilters;
+  today: string;
+  sites: Site[];
+  departments: Department[];
+  users: User[];
   onChange: (patch: Partial<ReportFilters>) => void;
 }) {
   const has = (k: ReportDef["filters"][number]) => def.filters.includes(k);
-  const min = DATA_DATES[0];
-  const max = DATA_DATES[DATA_DATES.length - 1];
+  const max = today;
   return (
     <FilterBar className="items-end">
       {has("date") && (
         <Labeled label="Date">
-          <Select value={filters.date} onChange={(e) => onChange({ date: e.target.value })} className="w-44">
-            {[...DATA_DATES].reverse().map((d) => (
-              <option key={d} value={d}>{fmtDate(d)}</option>
-            ))}
-          </Select>
+          <Input type="date" max={max} value={filters.date} onChange={(e) => e.target.value && onChange({ date: e.target.value })} className="w-44" title={fmtDate(filters.date)} />
         </Labeled>
       )}
       {has("month") && (
         <Labeled label="Month">
           <Select value={filters.month} onChange={(e) => onChange({ month: e.target.value })} className="w-44">
-            {DATA_MONTHS.map((m) => (
+            {lastMonths(today).map((m) => (
               <option key={m} value={m}>{fmtMonth(m)}</option>
             ))}
           </Select>
@@ -68,7 +79,7 @@ export function ReportFiltersBar({
       {has("range") && (
         <>
           <Labeled label="From">
-            <Input type="date" min={min} max={filters.to} value={filters.from} onChange={(e) => e.target.value && onChange({ from: e.target.value })} className="w-40" />
+            <Input type="date" max={filters.to} value={filters.from} onChange={(e) => e.target.value && onChange({ from: e.target.value })} className="w-40" />
           </Labeled>
           <Labeled label="To">
             <Input type="date" min={filters.from} max={max} value={filters.to} onChange={(e) => e.target.value && onChange({ to: e.target.value })} className="w-40" />
@@ -109,7 +120,7 @@ export function ReportFiltersBar({
         <Labeled label="Employee">
           <Select value={filters.userId} onChange={(e) => onChange({ userId: e.target.value })} className="w-56">
             <option value="">All employees</option>
-            {trackedUsers.map((u) => (
+            {users.filter((u) => u.isAttendanceTracked).map((u) => (
               <option key={u.id} value={u.id}>{u.fullName} · {u.employeeCode}</option>
             ))}
           </Select>

@@ -22,29 +22,46 @@ import {
   Th,
   Tr,
 } from "@/components/shared/ui";
-import { SelfieThumb } from "@/components/shared/ui/SelfieThumb";
 import { ReviewBadge } from "@/components/shared/ui/status";
 import { DateRangeInput, FilterChip, MapLink, PageSizeSelect, SortTh, useSort } from "@/components/admin-portal/attendance/controls";
 import { compare, downloadCsv, inRange, istDate } from "@/components/admin-portal/attendance/utils";
 import { cn } from "@/lib/cn";
 import { fmtDate, fmtTime, humanize } from "@/lib/format";
-import { deviceById, punches, siteById, sites, TODAY, userById, users } from "@/lib/mock-data";
-import type { Punch, PunchReview, PunchType } from "@/lib/types";
+import { LoadState, PageNotice, errorNotice, type Notice } from "@/components/admin-portal/PageNotice";
+import { SelfieImage } from "@/components/admin-portal/SelfieImage";
+import { listPunches, listUsers, reviewPunch, type PunchRow } from "@/lib/admin-portal/api";
+import { useRefData } from "@/lib/admin-portal/ref-data";
+import { useToday } from "@/lib/today";
+import { useAsync } from "@/lib/use-async";
+import type { PunchReview, PunchType } from "@/lib/types";
+
+type Punch = PunchRow;
 
 type SortKey = "time" | "employee" | "distance" | "accuracy";
 const SORT_VALUE: Record<SortKey, (p: Punch) => string | number | null> = {
   time: (p) => p.serverTime,
-  employee: (p) => userById(p.userId)?.fullName ?? "",
+  employee: (p) => p.user.fullName,
   distance: (p) => p.distanceFromSiteM,
   accuracy: (p) => p.accuracyM,
 };
 
-const trackedUsers = users.filter((u) => u.isAttendanceTracked);
 
 /** W5 — Punches list: every check-in / check-out with location, device, selfie and review status. */
 export default function PunchesPage() {
-  const [from, setFrom] = useState(TODAY);
-  const [to, setTo] = useState(TODAY);
+  const TODAY = useToday();
+  const [fromState, setFrom] = useState<string | null>(null);
+  const [toState, setTo] = useState<string | null>(null);
+  const from = fromState ?? TODAY;
+  const to = toState ?? TODAY;
+  const { data, error, loading, reload } = useAsync(
+    () => (from && to ? listPunches({ from, to }) : new Promise<Punch[]>(() => {})),
+    [from, to],
+  );
+  const punches = useMemo(() => data ?? [], [data]);
+  const { sites, siteById } = useRefData();
+  const { data: allUsers } = useAsync(listUsers, []);
+  const trackedUsers = useMemo(() => (allUsers ?? []).filter((u) => u.isAttendanceTracked), [allUsers]);
+  const [notice, setNotice] = useState<Notice>(null);
   const [query, setQuery] = useState("");
   const [userId, setUserId] = useState("");
   const [siteId, setSiteId] = useState("");
@@ -55,16 +72,16 @@ export default function PunchesPage() {
   const [pageSize, setPageSize] = useState(15);
   const { sort, onSort } = useSort<SortKey>("time");
 
-  // Local review overrides (no backend yet)
+  // Reviews saved this visit, shown until the list reloads.
   const [reviews, setReviews] = useState<Record<string, { review: PunchReview; remark: string }>>({});
   const [reviewing, setReviewing] = useState<Punch | null>(null);
   const reviewOf = (p: Punch) => reviews[p.id]?.review ?? p.review;
+  const remarkOf = (p: Punch) => reviews[p.id]?.remark ?? p.reviewRemark ?? "";
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     const filtered = punches.filter((p) => {
-      const u = userById(p.userId);
-      if (!u) return false;
+      const u = p.user;
       if (!inRange(istDate(p.serverTime), from, to)) return false;
       if (userId && p.userId !== userId) return false;
       if (siteId && p.siteId !== siteId) return false;
@@ -76,12 +93,12 @@ export default function PunchesPage() {
     });
     const get = SORT_VALUE[sort.key];
     return filtered.sort((a, b) => (sort.dir === "asc" ? 1 : -1) * compare(get(a), get(b)));
-  }, [from, to, query, userId, siteId, type, review, mismatchOnly, reviews, sort]);
+  }, [punches, from, to, query, userId, siteId, type, review, mismatchOnly, reviews, sort]);
 
   const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
   const reset = () => {
-    setFrom(TODAY);
-    setTo(TODAY);
+    setFrom(null);
+    setTo(null);
     setQuery("");
     setUserId("");
     setSiteId("");
@@ -101,20 +118,19 @@ export default function PunchesPage() {
       `punches_${from}_${to}.csv`,
       ["Server time", "Employee code", "Employee", "Type", "Source", "Site", "Distance (m)", "Accuracy (m)", "Latitude", "Longitude", "Device", "Time mismatch", "Review"],
       rows.map((p) => {
-        const u = userById(p.userId)!;
-        const dv = deviceById(p.deviceId);
+        const u = p.user;
         return [
           p.serverTime,
           u.employeeCode,
           u.fullName,
           humanize(p.type),
           humanize(p.source),
-          siteById(p.siteId)?.name,
+          p.siteName,
           p.distanceFromSiteM,
           p.accuracyM,
           p.location?.lat,
           p.location?.lng,
-          dv ? `${dv.model} (${dv.platform})` : "",
+          p.deviceModel ? `${p.deviceModel} (${p.devicePlatform})` : "",
           p.timeMismatch ? "Yes" : "No",
           reviewOf(p),
         ];
@@ -133,6 +149,9 @@ export default function PunchesPage() {
           </Button>
         }
       />
+
+      <PageNotice notice={notice} onDismiss={() => setNotice(null)} />
+      {!data && <LoadState loading={loading || !TODAY} error={error} onRetry={reload} label="punches" />}
 
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-4">
@@ -200,8 +219,7 @@ export default function PunchesPage() {
             </thead>
             <tbody>
               {pageRows.map((p) => {
-                const u = userById(p.userId)!;
-                const dv = deviceById(p.deviceId);
+                const u = p.user;
                 const site = siteById(p.siteId);
                 const lowAcc = p.accuracyM != null && site?.maxAccuracyM != null && p.accuracyM > site.maxAccuracyM;
                 return (
@@ -217,15 +235,15 @@ export default function PunchesPage() {
                       <Badge tone={p.type === "CHECK_IN" ? "green" : "navy"}>{p.type === "CHECK_IN" ? "Check-in" : "Check-out"}</Badge>
                     </Td>
                     <Td className="text-muted">{humanize(p.source)}</Td>
-                    <Td className="text-muted">{site?.name ?? "–"}</Td>
+                    <Td className="text-muted">{p.siteName ?? "–"}</Td>
                     <Td>{p.distanceFromSiteM != null ? Math.round(p.distanceFromSiteM) : "–"}</Td>
                     <Td className={cn(lowAcc && "font-medium text-[#a86a10]")}>{p.accuracyM ?? "–"}</Td>
                     <Td>{p.location ? <MapLink lat={p.location.lat} lng={p.location.lng} /> : <span className="text-subtle">–</span>}</Td>
                     <Td>
-                      {dv ? (
+                      {p.deviceModel || p.devicePlatform ? (
                         <>
-                          <span className="font-medium">{dv.model}</span>
-                          <span className="block text-[12px] text-muted">{dv.platform === "IOS" ? "iOS" : "Android"}</span>
+                          <span className="font-medium">{p.deviceModel ?? "Unknown"}</span>
+                          <span className="block text-[12px] text-muted">{p.devicePlatform === "IOS" ? "iOS" : p.devicePlatform === "WEB" ? "Web" : "Android"}</span>
                         </>
                       ) : (
                         <span className="text-subtle">–</span>
@@ -240,7 +258,7 @@ export default function PunchesPage() {
                         <span className="text-subtle">–</span>
                       )}
                     </Td>
-                    <Td>{p.source === "MOBILE" ? <SelfieThumb name={u.fullName + p.type} /> : <span className="text-subtle">–</span>}</Td>
+                    <Td>{p.selfieKey ? <SelfieImage storageKey={p.selfieKey} name={u.fullName} /> : <span className="text-subtle">–</span>}</Td>
                     <Td>
                       <ReviewBadge review={reviewOf(p)} />
                     </Td>
@@ -267,10 +285,18 @@ export default function PunchesPage() {
         <ReviewModal
           punch={reviewing}
           current={reviewOf(reviewing)}
-          currentRemark={reviews[reviewing.id]?.remark ?? ""}
+          currentRemark={remarkOf(reviewing)}
           onClose={() => setReviewing(null)}
-          onSave={(r, remark) => {
-            setReviews((prev) => ({ ...prev, [reviewing.id]: { review: r, remark } }));
+          onSave={async (r, remark) => {
+            const target = reviewing;
+            try {
+              if (r === "NONE") throw new Error("Choose Verified or Suspicious.");
+              const res = await reviewPunch(target.id, r, remark);
+              setReviews((prev) => ({ ...prev, [target.id]: { review: res.review_status, remark: res.review_remark ?? "" } }));
+              setNotice({ tone: "success", text: `Punch of ${target.user.fullName} marked ${res.review_status === "VERIFIED" ? "verified" : "suspicious"}.` });
+            } catch (e) {
+              setNotice(errorNotice(e, "Couldn't save the review."));
+            }
             setReviewing(null);
           }}
         />
@@ -292,7 +318,7 @@ function ReviewModal({
   onClose: () => void;
   onSave: (r: PunchReview, remark: string) => void;
 }) {
-  const u = userById(punch.userId)!;
+  const u = punch.user;
   const [choice, setChoice] = useState<PunchReview>(current === "NONE" ? "VERIFIED" : current);
   const [remark, setRemark] = useState(currentRemark);
   const [error, setError] = useState("");

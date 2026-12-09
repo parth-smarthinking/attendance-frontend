@@ -36,35 +36,30 @@ import {
   Th,
   Tr,
 } from "@/components/shared/ui";
-import { SelfieThumb } from "@/components/shared/ui/SelfieThumb";
 import { StatusBadge } from "@/components/shared/ui/status";
+import { LoadState } from "@/components/admin-portal/PageNotice";
+import { SelfieImage } from "@/components/admin-portal/SelfieImage";
+import { addDays } from "@/components/admin-portal/attendance/utils";
+import { downloadFile, listAttendance, loadToday, type BoardRow, type DayRow } from "@/lib/admin-portal/api";
+import { useRefData } from "@/lib/admin-portal/ref-data";
+import { errorMessage } from "@/lib/api";
 import { fmtMinutes, fmtTime, fmtWeekday } from "@/lib/format";
-import {
-  attendanceDays,
-  blockedAttempts,
-  departments,
-  deptById,
-  punchById,
-  shiftById,
-  siteById,
-  sites,
-  TODAY,
-  todayDays,
-  userById,
-} from "@/lib/mock-data";
-import type { AttendanceDay } from "@/lib/types";
+import { useToday } from "@/lib/today";
+import { useAsync } from "@/lib/use-async";
 
 type Kpi = "all" | "checkedIn" | "late" | "notYetIn" | "checkedOut" | "absent" | "off";
 
-const KPI_FILTER: Record<Kpi, (d: AttendanceDay) => boolean> = {
+const KPI_FILTER: Record<Kpi, (d: BoardRow) => boolean> = {
   all: () => true,
-  checkedIn: (d) => !!d.checkInAt && !d.checkOutAt,
-  late: (d) => d.lateMinutes > (shiftById(d.shiftId)?.graceMin ?? 10) && !!d.checkInAt,
-  notYetIn: (d) => !d.checkInAt && d.status !== "WEEK_OFF" && d.status !== "HOLIDAY",
-  checkedOut: (d) => !!d.checkOutAt,
-  absent: (d) => d.status === "ABSENT",
-  off: (d) => d.status === "WEEK_OFF" || d.status === "HOLIDAY",
+  checkedIn: (d) => d.state === "CHECKED_IN",
+  late: (d) => d.is_late,
+  notYetIn: (d) => d.state === "NOT_YET_IN",
+  checkedOut: (d) => d.state === "CHECKED_OUT",
+  absent: (d) => d.state === "ABSENT",
+  off: (d) => d.state === "OFF",
 };
+
+const REFRESH_S = 60;
 
 const PAGE_SIZE = 10;
 
@@ -76,37 +71,49 @@ export default function DashboardPage() {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [feedTab, setFeedTab] = useState<"in" | "ontime" | "late">("in");
-  const [refreshedAgo, setRefreshedAgo] = useState(0);
+  const [secondsLeft, setSecondsLeft] = useState(REFRESH_S);
+  const [exportError, setExportError] = useState("");
+  const { sites, departments } = useRefData();
+  const filter = { site_id: siteId || undefined, department_id: deptId || undefined };
 
-  // ADM-02: auto-refresh every 60 s (demo: just resets the counter)
+  // GET /dashboard/today: every tracked employee's state plus the KPI counts.
+  const { data, error, loading, reload } = useAsync(() => loadToday(filter), [siteId, deptId]);
+
+  // ADM-02: auto-refresh every 60 s.
   useEffect(() => {
-    const t = setInterval(() => setRefreshedAgo((s) => (s >= 59 ? 0 : s + 1)), 1000);
-    return () => clearInterval(t);
-  }, []);
+    const tick = setInterval(() => setSecondsLeft((s) => (s <= 1 ? REFRESH_S : s - 1)), 1000);
+    const refresh = setInterval(reload, REFRESH_S * 1000);
+    return () => {
+      clearInterval(tick);
+      clearInterval(refresh);
+    };
+  }, [reload, siteId, deptId]);
 
-  const scoped = useMemo(
-    () =>
-      todayDays().filter((d) => {
-        const u = userById(d.userId)!;
-        return (!siteId || u.siteIds.includes(siteId)) && (!deptId || u.departmentId === deptId);
-      }),
-    [siteId, deptId],
-  );
-
-  const counts = useMemo(() => {
-    const c = {} as Record<Kpi, number>;
-    (Object.keys(KPI_FILTER) as Kpi[]).forEach((k) => (c[k] = scoped.filter(KPI_FILTER[k]).length));
-    return c;
-  }, [scoped]);
-  const blockedToday = blockedAttempts.filter((b) => b.serverTime.startsWith(TODAY)).length;
+  const scoped = useMemo(() => data?.rows ?? [], [data]);
+  const c = data?.counts;
+  const counts: Record<Kpi, number> = {
+    all: c?.total_tracked ?? 0,
+    checkedIn: c?.checked_in ?? 0,
+    late: c?.late ?? 0,
+    notYetIn: c?.not_yet_in ?? 0,
+    checkedOut: c?.checked_out ?? 0,
+    absent: c?.absent ?? 0,
+    off: c?.off ?? 0,
+  };
+  const blockedToday = c?.blocked_attempts ?? 0;
 
   const rows = scoped
     .filter(KPI_FILTER[kpi])
-    .filter((d) => {
-      if (!query) return true;
-      const u = userById(d.userId)!;
-      return `${u.fullName} ${u.employeeCode}`.toLowerCase().includes(query.toLowerCase());
-    });
+    .filter((d) => !query || `${d.user.full_name} ${d.user.employee_code}`.toLowerCase().includes(query.toLowerCase()));
+
+  const exportToday = async () => {
+    setExportError("");
+    try {
+      await downloadFile("/dashboard/today/export", `today_${data?.date ?? "attendance"}.xlsx`, filter);
+    } catch (e) {
+      setExportError(errorMessage(e, "Couldn't export today's attendance."));
+    }
+  };
   const pageRows = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const setFilter = (k: Kpi) => {
@@ -123,26 +130,29 @@ export default function DashboardPage() {
         actions={
           <>
             <span className="mr-1 flex items-center gap-1.5 text-[12.5px] text-muted">
-              <RefreshCw size={13} className="text-success" /> Auto-refresh · {60 - refreshedAgo}s
+              <RefreshCw size={13} className={loading ? "animate-spin text-primary" : "text-success"} /> Auto-refresh · {secondsLeft}s
             </span>
-            <Select value={siteId} onChange={(e) => setSiteId(e.target.value)} className="w-44">
+            <Select value={siteId} onChange={(e) => { setSiteId(e.target.value); setPage(1); setSecondsLeft(REFRESH_S); }} className="w-44">
               <option value="">All sites</option>
               {sites.filter((s) => s.status === "ACTIVE").map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
             </Select>
-            <Select value={deptId} onChange={(e) => setDeptId(e.target.value)} className="w-44">
+            <Select value={deptId} onChange={(e) => { setDeptId(e.target.value); setPage(1); setSecondsLeft(REFRESH_S); }} className="w-44">
               <option value="">All departments</option>
               {departments.map((d) => (
                 <option key={d.id} value={d.id}>{d.name}</option>
               ))}
             </Select>
-            <Button>
+            <Button onClick={exportToday} disabled={!data}>
               <Download size={16} /> Export
             </Button>
           </>
         }
       />
+
+      {exportError && <p role="alert" className="mb-3 text-[13px] text-danger">{exportError}</p>}
+      {!data && <LoadState loading={loading} error={error} onRetry={reload} label="today's attendance" />}
 
       {/* KPI cards (each filters the list) */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
@@ -160,10 +170,10 @@ export default function DashboardPage() {
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_360px]">
         <div className="space-y-6">
-          <TrendCard />
-          <DepartmentCard />
+          <TrendCard siteId={siteId} deptId={deptId} />
+          <DepartmentCard rows={scoped} />
         </div>
-        <LiveFeed tab={feedTab} onTab={setFeedTab} />
+        <LiveFeed rows={scoped} tab={feedTab} onTab={setFeedTab} />
       </div>
 
       {/* Today list */}
@@ -200,28 +210,37 @@ export default function DashboardPage() {
           </thead>
           <tbody>
             {pageRows.map((d) => {
-              const u = userById(d.userId)!;
-              const shift = shiftById(d.shiftId)!;
-              const late = d.lateMinutes > shift.graceMin;
+              const u = d.user;
+              const late = d.is_late;
               return (
-                <Tr key={d.id}>
+                <Tr key={u.id}>
                   <Td>
-                    <PersonCell name={u.fullName} sub={u.employeeCode} href={`/users/${u.id}`} />
+                    <PersonCell name={u.full_name} sub={u.employee_code} href={`/users/${u.id}`} />
                   </Td>
-                  <Td className="text-muted">{deptById(u.departmentId)?.name}</Td>
+                  <Td className="text-muted">{d.department?.name ?? "–"}</Td>
                   <Td>
-                    <span className="font-medium">{shift.name}</span>
-                    <span className="block text-[12px] text-muted">{shift.start}–{shift.end}</span>
+                    {d.shift ? (
+                      <>
+                        <span className="font-medium">{d.shift.name}</span>
+                        <span className="block text-[12px] text-muted">{d.shift.start}–{d.shift.end}</span>
+                      </>
+                    ) : (
+                      <span className="text-subtle">No shift</span>
+                    )}
                   </Td>
-                  <Td className={late ? "font-medium text-[#a86a10]" : ""}>{fmtTime(d.checkInAt)}</Td>
-                  <Td className="text-muted">{siteById(d.checkInSiteId)?.name ?? "–"}</Td>
-                  <Td>{fmtTime(d.checkOutAt)}</Td>
-                  <Td>{d.checkInAt && !d.checkOutAt ? <Badge tone="blue" dot>Live</Badge> : fmtMinutes(d.workedMinutes)}</Td>
-                  <Td><StatusBadge status={d.status} /></Td>
-                  <Td>{late ? `${d.lateMinutes} min` : "–"}</Td>
-                  <Td>{d.checkInPunchId ? <SelfieThumb name={u.fullName} /> : <span className="text-subtle">–</span>}</Td>
+                  <Td className={late ? "font-medium text-[#a86a10]" : ""}>{fmtTime(d.check_in_at)}</Td>
+                  <Td className="text-muted">{d.check_in_site?.name ?? "–"}</Td>
+                  <Td>{fmtTime(d.check_out_at)}</Td>
+                  <Td>{d.state === "CHECKED_IN" ? <Badge tone="blue" dot>Live · {fmtMinutes(d.worked_minutes)}</Badge> : d.check_in_at ? fmtMinutes(d.worked_minutes) : "–"}</Td>
+                  <Td>{d.status ? <StatusBadge status={d.status} /> : <Badge tone="grey">{STATE_LABEL[d.state]}</Badge>}</Td>
+                  <Td>{late ? `${d.late_minutes} min` : "–"}</Td>
+                  <Td>{d.selfie_key ? <SelfieImage storageKey={d.selfie_key} name={u.full_name} /> : <span className="text-subtle">–</span>}</Td>
                   <Td className="text-right">
-                    <LinkButton href={`/attendance/${d.id}`} variant="secondary" size="sm">View day</LinkButton>
+                    {d.attendance_day_id ? (
+                      <LinkButton href={`/attendance/${d.attendance_day_id}`} variant="secondary" size="sm">View day</LinkButton>
+                    ) : (
+                      <span className="text-[12.5px] text-subtle">No record yet</span>
+                    )}
                   </Td>
                 </Tr>
               );
@@ -241,11 +260,28 @@ export default function DashboardPage() {
   );
 }
 
-function TrendCard() {
+const STATE_LABEL: Record<BoardRow["state"], string> = {
+  CHECKED_IN: "Checked in",
+  CHECKED_OUT: "Checked out",
+  NOT_YET_IN: "Not yet in",
+  ABSENT: "Absent",
+  OFF: "Off",
+};
+
+/** Last 10 days from GET /attendance (the API has no trend endpoint). */
+function TrendCard({ siteId, deptId }: { siteId: string; deptId: string }) {
+  const TODAY = useToday();
+  const { data: days } = useAsync(
+    () =>
+      TODAY
+        ? listAttendance({ from: addDays(TODAY, -9), to: TODAY, site_id: siteId || undefined, department_id: deptId || undefined })
+        : new Promise<DayRow[]>(() => {}),
+    [TODAY, siteId, deptId],
+  );
   const data = useMemo(() => {
-    const dates = [...new Set(attendanceDays.map((d) => d.date))].slice(-10);
-    return dates.map((date) => {
-      const ds = attendanceDays.filter((d) => d.date === date);
+    if (!TODAY) return [];
+    return Array.from({ length: 10 }, (_, i) => addDays(TODAY, i - 9)).map((date) => {
+      const ds = (days ?? []).filter((d) => d.date === date);
       return {
         label: `${fmtWeekday(date)} ${date.slice(8)}`,
         onTime: ds.filter((d) => d.status === "PRESENT").length,
@@ -253,7 +289,7 @@ function TrendCard() {
         absent: ds.filter((d) => d.status === "ABSENT").length,
       };
     });
-  }, []);
+  }, [TODAY, days]);
   return (
     <Card>
       <CardHeader
@@ -293,32 +329,45 @@ function Legend({ color, label }: { color: string; label: string }) {
   );
 }
 
-function DepartmentCard() {
-  const today = todayDays();
+function DepartmentCard({ rows }: { rows: BoardRow[] }) {
+  const depts = useMemo(() => {
+    const map = new Map<string, { name: string; rows: BoardRow[] }>();
+    rows.forEach((r) => {
+      const key = r.department?.id ?? "none";
+      const entry = map.get(key) ?? { name: r.department?.name ?? "No department", rows: [] };
+      entry.rows.push(r);
+      map.set(key, entry);
+    });
+    return [...map.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name));
+  }, [rows]);
   return (
     <Card>
       <CardHeader title="By department" subtitle="Today" />
-      <div className="grid grid-cols-2 lg:grid-cols-3">
-        {departments.map((dept, i) => {
-          const ds = today.filter((d) => userById(d.userId)?.departmentId === dept.id);
-          const onTime = ds.filter((d) => d.checkInAt && d.status === "PRESENT").length;
-          const late = ds.filter((d) => d.status === "LATE").length;
-          const absent = ds.filter((d) => !d.checkInAt && d.status !== "WEEK_OFF" && d.status !== "HOLIDAY").length;
-          return (
-            <div key={dept.id} className={`border-line p-5 ${i % 3 !== 2 ? "lg:border-r" : ""} ${i < 3 ? "border-b" : ""}`}>
-              <p className="text-[13px] font-semibold text-primary">{dept.name}</p>
-              <div className="mt-3 flex items-center gap-5">
-                <span className="text-[30px] font-semibold leading-none tracking-tight">{ds.length}</span>
-                <div className="flex-1 space-y-1 border-l border-line pl-4 text-[12.5px]">
-                  <Row label="On time" value={onTime} />
-                  <Row label="Late" value={late} />
-                  <Row label="Not in" value={absent} />
+      {!depts.length ? (
+        <EmptyState icon={<Users size={28} />} title="No employees tracked" text="Tracked employees appear here once they're added." />
+      ) : (
+        <div className="grid grid-cols-2 lg:grid-cols-3">
+          {depts.map(([id, dept], i) => {
+            const ds = dept.rows;
+            const onTime = ds.filter((d) => d.check_in_at && !d.is_late).length;
+            const late = ds.filter((d) => d.is_late).length;
+            const notIn = ds.filter((d) => d.state === "NOT_YET_IN" || d.state === "ABSENT").length;
+            return (
+              <div key={id} className={`border-line p-5 ${i % 3 !== 2 ? "lg:border-r" : ""} ${i < depts.length - (depts.length % 3 || 3) ? "border-b" : ""}`}>
+                <p className="text-[13px] font-semibold text-primary">{dept.name}</p>
+                <div className="mt-3 flex items-center gap-5">
+                  <span className="text-[30px] font-semibold leading-none tracking-tight">{ds.length}</span>
+                  <div className="flex-1 space-y-1 border-l border-line pl-4 text-[12.5px]">
+                    <Row label="On time" value={onTime} />
+                    <Row label="Late" value={late} />
+                    <Row label="Not in" value={notIn} />
+                  </div>
                 </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </Card>
   );
 }
@@ -332,14 +381,12 @@ function Row({ label, value }: { label: string; value: number }) {
   );
 }
 
-function LiveFeed({ tab, onTab }: { tab: "in" | "ontime" | "late"; onTab: (t: "in" | "ontime" | "late") => void }) {
-  const ins = todayDays()
-    .filter((d) => d.checkInAt)
-    .sort((a, b) => (b.checkInAt! > a.checkInAt! ? 1 : -1));
+function LiveFeed({ rows, tab, onTab }: { rows: BoardRow[]; tab: "in" | "ontime" | "late"; onTab: (t: "in" | "ontime" | "late") => void }) {
+  const ins = rows.filter((d) => d.check_in_at).sort((a, b) => (b.check_in_at! > a.check_in_at! ? 1 : -1));
   const lists = {
     in: ins,
-    ontime: ins.filter((d) => d.status === "PRESENT"),
-    late: ins.filter((d) => d.status === "LATE"),
+    ontime: ins.filter((d) => !d.is_late),
+    late: ins.filter((d) => d.is_late),
   };
   return (
     <Card className="flex max-h-[860px] flex-col">
@@ -358,22 +405,21 @@ function LiveFeed({ tab, onTab }: { tab: "in" | "ontime" | "late"; onTab: (t: "i
         ]}
       />
       <div className="flex-1 divide-y divide-line overflow-y-auto">
+        {!lists[tab].length && <p className="px-5 py-10 text-center text-[13px] text-muted">No check-ins yet today.</p>}
         {lists[tab].slice(0, 12).map((d) => {
-          const u = userById(d.userId)!;
-          const p = punchById(d.checkInPunchId);
+          const u = d.user;
           return (
-            <Link key={d.id} href={`/attendance/${d.id}`} className="block px-5 py-3.5 hover:bg-[#f9fbfe]">
+            <Link key={u.id} href={d.attendance_day_id ? `/attendance/${d.attendance_day_id}` : `/users/${u.id}`} className="block px-5 py-3.5 hover:bg-[#f9fbfe]">
               <div className="flex items-start justify-between gap-3">
-                <PersonCell name={u.fullName} sub={`${u.designation} · ${siteById(d.checkInSiteId)?.name}`} />
-                <span className={`flex items-center gap-1.5 text-[12px] font-medium ${d.status === "LATE" ? "text-warning" : "text-primary"}`}>
-                  <span className={`h-1.5 w-1.5 rounded-full ${d.status === "LATE" ? "bg-warning" : "bg-primary"}`} />
-                  {d.status === "LATE" ? "Late" : "On time"}
+                <PersonCell name={u.full_name} sub={[d.department?.name, d.check_in_site?.name].filter(Boolean).join(" · ") || u.employee_code} />
+                <span className={`flex items-center gap-1.5 text-[12px] font-medium ${d.is_late ? "text-warning" : "text-primary"}`}>
+                  <span className={`h-1.5 w-1.5 rounded-full ${d.is_late ? "bg-warning" : "bg-primary"}`} />
+                  {d.is_late ? `Late · ${d.late_minutes} min` : "On time"}
                 </span>
               </div>
               <div className="mt-2 flex items-center gap-4 pl-[46px] text-[12px] text-muted">
-                <span>In · <span className="font-medium text-ink">{fmtTime(d.checkInAt)}</span></span>
-                <span>Out · <span className="font-medium text-ink">{fmtTime(d.checkOutAt)}</span></span>
-                {p?.distanceFromSiteM != null && <span>{Math.round(p.distanceFromSiteM)} m</span>}
+                <span>In · <span className="font-medium text-ink">{fmtTime(d.check_in_at)}</span></span>
+                <span>Out · <span className="font-medium text-ink">{fmtTime(d.check_out_at)}</span></span>
               </div>
             </Link>
           );

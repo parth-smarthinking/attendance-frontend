@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { Ban, CircleCheck, Download, ListFilter, ShieldCheck, ShieldX, Smartphone, UserRound } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Ban, Download, ListFilter, ShieldCheck, ShieldX, Smartphone, UserRound } from "lucide-react";
 
 import { DeviceActionModal, type DeviceAction } from "@/components/admin-portal/devices/DeviceActionModal";
 import { RowMenu, type RowMenuItem } from "@/components/admin-portal/devices/RowMenu";
@@ -11,8 +11,18 @@ import { Badge, Button, Card, EmptyState, Pagination, PersonCell, SearchInput, S
 import { DeviceBadge } from "@/components/shared/ui/status";
 import { SortTh, nextSort, type SortDir } from "@/components/admin-portal/users/SortTh";
 import { fmtDateTime, fmtPlatform } from "@/lib/format";
-import { devices as seedDevices, sites, userById } from "@/lib/mock-data";
-import type { Device, DeviceStatus } from "@/lib/types";
+import { errorNotice, LoadState, PageNotice, type Notice } from "@/components/admin-portal/PageNotice";
+import { decideDevice, downloadFile, listDevices, listUsers, type DeviceRow } from "@/lib/admin-portal/api";
+import { useRefData } from "@/lib/admin-portal/ref-data";
+import { useAsync } from "@/lib/use-async";
+
+type Device = DeviceRow;
+
+/** Devices plus each user's sites, for the site filter. */
+async function loadDevices() {
+  const [devices, users] = await Promise.all([listDevices(), listUsers()]);
+  return { devices, siteIdsOf: new Map(users.map((u) => [u.id, u.siteIds])) };
+}
 
 type Tab = "PENDING" | "APPROVED" | "ALL";
 type SortKey = "requested" | "employee" | "lastSeen";
@@ -22,7 +32,10 @@ const PAGE_SIZE = 12;
 /** W10 — Devices list / approvals queue (default filter PENDING). */
 export default function DevicesPage() {
   const router = useRouter();
-  const [list, setList] = useState<Device[]>(seedDevices);
+  const { data, error, loading, reload } = useAsync(loadDevices, []);
+  const list = useMemo(() => data?.devices ?? [], [data]);
+  const { sites } = useRefData();
+  const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<Tab>("PENDING");
   const [query, setQuery] = useState("");
   const [showFilters, setShowFilters] = useState(false);
@@ -33,16 +46,16 @@ export default function DevicesPage() {
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "requested", dir: "desc" });
   const [page, setPage] = useState(1);
   const [target, setTarget] = useState<{ action: DeviceAction; device: Device } | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice>(null);
 
   const approvedOf = (d: Device) => list.find((x) => x.userId === d.userId && x.id !== d.id && x.status === "APPROVED");
 
   const filtered = list.filter((d) => {
-    const u = userById(d.userId)!;
+    const u = d.user;
     return (
       (!platform || d.platform === platform) &&
       (!flag || (flag === "flagged" ? d.isRooted || d.isEmulator : !d.isRooted && !d.isEmulator)) &&
-      (!siteId || u.siteIds.includes(siteId)) &&
+      (!siteId || (data?.siteIdsOf.get(u.id) ?? []).includes(siteId)) &&
       (!query || `${u.fullName} ${u.employeeCode} ${d.model} ${d.deviceUid}`.toLowerCase().includes(query.toLowerCase()))
     );
   });
@@ -55,43 +68,57 @@ export default function DevicesPage() {
   const rows = filtered
     .filter((d) => (tab === "ALL" ? !status || d.status === status : d.status === tab))
     .sort((a, b) => {
-      const val = (d: Device) => (sort.key === "requested" ? d.createdAt : sort.key === "lastSeen" ? (d.lastSeenAt ?? "") : (userById(d.userId)?.fullName ?? ""));
+      const val = (d: Device) => (sort.key === "requested" ? d.createdAt : sort.key === "lastSeen" ? (d.lastSeenAt ?? "") : d.user.fullName);
       const r = val(a).localeCompare(val(b));
       return sort.dir === "asc" ? r : -r;
     });
   const pageRows = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const activeFilters = [platform, flag, siteId, status].filter(Boolean).length;
 
-  const confirm = (remark: string) => {
+  /** POST /devices/:id/approve | reject | revoke. Approving revokes the user's other approved device. */
+  const confirm = async (remark: string) => {
     if (!target) return;
     const { action, device } = target;
-    const next: Record<DeviceAction, DeviceStatus> = { approve: "APPROVED", reject: "REJECTED", revoke: "REVOKED" };
     const old = action === "approve" ? approvedOf(device) : undefined;
-    setList((l) =>
-      l.map((d) => {
-        if (d.id === device.id) return { ...d, status: next[action], remark };
-        if (old && d.id === old.id) return { ...d, status: "REVOKED", remark: `Replaced by ${device.model}` };
-        return d;
-      }),
-    );
-    const name = userById(device.userId)?.fullName;
-    setNotice(
-      action === "approve"
-        ? `${device.model} approved for ${name}.${old ? ` ${old.model} was revoked.` : ""}`
-        : `${device.model} of ${name} was ${action === "reject" ? "rejected" : "revoked"}.`,
-    );
-    setTarget(null);
+    setBusy(true);
+    try {
+      await decideDevice(device.id, action, remark);
+      const name = device.user.fullName;
+      setNotice({
+        tone: "success",
+        text:
+          action === "approve"
+            ? `${device.model} approved for ${name}.${old ? ` ${old.model} was revoked.` : ""}`
+            : `${device.model} of ${name} was ${action === "reject" ? "rejected" : "revoked"}.`,
+      });
+      setTarget(null);
+      reload();
+    } catch (e) {
+      setNotice(errorNotice(e, "Couldn't update the device."));
+      setTarget(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const exportList = async () => {
+    try {
+      await downloadFile("/devices/export", "devices.xlsx", { status: tab === "ALL" ? status || undefined : tab, platform: platform || undefined, search: query || undefined });
+    } catch (e) {
+      setNotice(errorNotice(e, "Couldn't export the devices."));
+    }
   };
 
   const menuFor = (d: Device): RowMenuItem[] => {
     const items: RowMenuItem[] = [{ label: "View user", icon: <UserRound size={15} />, onSelect: () => router.push(`/users/${d.userId}`) }];
-    if (d.status !== "APPROVED") items.push({ label: "Approve", icon: <ShieldCheck size={15} />, onSelect: () => setTarget({ action: "approve", device: d }), divider: true });
+    // Rooted / emulator devices can't be approved (DEV-08).
+    if (d.status !== "APPROVED" && !d.isRooted && !d.isEmulator) items.push({ label: "Approve", icon: <ShieldCheck size={15} />, onSelect: () => setTarget({ action: "approve", device: d }), divider: true });
     if (d.status === "PENDING") items.push({ label: "Reject", icon: <ShieldX size={15} />, danger: true, onSelect: () => setTarget({ action: "reject", device: d }) });
     if (d.status === "APPROVED") items.push({ label: "Revoke", icon: <Ban size={15} />, danger: true, onSelect: () => setTarget({ action: "revoke", device: d }), divider: true });
     return items;
   };
 
-  const modalTarget = target ? { ...target, user: userById(target.device.userId)!, currentApproved: approvedOf(target.device) } : null;
+  const modalTarget = target ? { ...target, user: target.device.user, currentApproved: approvedOf(target.device) } : null;
 
   return (
     <>
@@ -100,7 +127,7 @@ export default function DevicesPage() {
         subtitle="Phones registered by employees. Only one approved device per user."
         breadcrumbs={[{ label: "Devices" }]}
         actions={
-          <Button variant="secondary">
+          <Button variant="secondary" onClick={exportList}>
             <Download size={16} /> Export
           </Button>
         }
@@ -173,13 +200,17 @@ export default function DevicesPage() {
           </div>
         )}
 
-        {notice && (
-          <div className="flex items-center justify-between gap-3 border-b border-line bg-success-soft px-5 py-2.5 text-[13.5px] text-[#0f7a58]">
-            <span className="flex items-center gap-2"><CircleCheck size={16} />{notice}</span>
-            <button type="button" className="text-[12.5px] font-medium hover:underline" onClick={() => setNotice(null)}>Dismiss</button>
+        <PageNotice notice={notice} onDismiss={() => setNotice(null)} className="mb-0 rounded-none border-x-0 border-t-0" />
+
+        {!data && (
+          <div className="p-4">
+            <LoadState loading={loading} error={error} onRetry={reload} label="devices" />
           </div>
         )}
 
+
+        {data && (
+        <>
         <Table>
           <thead>
             <tr>
@@ -198,7 +229,7 @@ export default function DevicesPage() {
           </thead>
           <tbody>
             {pageRows.map((d) => {
-              const u = userById(d.userId)!;
+              const u = d.user;
               const current = approvedOf(d);
               const flagged = d.isRooted || d.isEmulator;
               return (
@@ -268,9 +299,11 @@ export default function DevicesPage() {
           </tbody>
         </Table>
         <Pagination page={page} pageSize={PAGE_SIZE} total={rows.length} onPage={setPage} />
+        </>
+        )}
       </Card>
 
-      <DeviceActionModal target={modalTarget} onClose={() => setTarget(null)} onConfirm={confirm} />
+      <DeviceActionModal target={modalTarget} onClose={() => setTarget(null)} onConfirm={confirm} busy={busy} />
     </>
   );
 }
