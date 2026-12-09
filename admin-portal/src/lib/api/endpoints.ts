@@ -17,6 +17,7 @@ import type * as De from "./departments";
 import type * as Dv from "./devices";
 import type * as F from "./files";
 import type * as H from "./holidays";
+import type * as Me from "./me";
 import type * as P from "./punches";
 import type * as R from "./reports";
 import type * as Se from "./settings";
@@ -167,6 +168,19 @@ export const endpoints = {
 
   files: {
     signedUrl: get<DataResponse<F.SignedUrlResponse>, F.SignedUrlQuery>("/files/signed-url"),
+  },
+
+  /** Employee self-service (BRD 7.3): web pages under /me and the mobile app. */
+  me: {
+    today: get<DataResponse<Me.MeTodayResponse>>("/me/today"),
+    month: get<DataResponse<Me.MonthAttendanceResponse>, Me.MeMonthQuery>("/me/attendance"),
+    day: (date: string) => get<DataResponse<Me.DayDetailResponse>>(`/me/attendance/${date}`),
+    profile: get<DataResponse<Me.ProfileResponse>>("/me/profile"),
+    pushToken: patch<NoContent, Me.PushTokenRequest>("/me/device/push-token"),
+    /** multipart: build the body with toPunchFormData() */
+    checkIn: post<DataResponse<Me.CheckInResponse>, Me.PunchForm>("/attendance/check-in", "multipart"),
+    checkOut: post<DataResponse<Me.CheckOutResponse>, Me.PunchForm>("/attendance/check-out", "multipart"),
+    clientEvent: post<NoContent, Me.ClientEventRequest>("/attendance/client-events"),
   },
 
   health: get<{ status: "ok" }>("/health"),

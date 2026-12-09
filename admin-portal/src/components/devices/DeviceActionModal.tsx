@@ -52,7 +52,7 @@ function Body({
     <>
       <div className="mb-4 rounded-[var(--radius-control)] border border-line px-4 py-1">
         <KeyValue label="Device" value={device.model} />
-        <KeyValue label="Platform" value={`${device.platform === "IOS" ? "iOS" : "Android"} ${device.osVersion} · app ${device.appVersion}`} />
+        <KeyValue label="Platform" value={`${device.platform === "IOS" ? "iOS" : device.platform === "WEB" ? "Web browser" : "Android"} ${device.osVersion} · app ${device.appVersion}`} />
         <KeyValue label="Device ID" value={<span className="font-mono text-[12.5px]">{device.deviceUid}</span>} />
         <KeyValue label="Status" value={<DeviceBadge status={device.status} />} />
       </div>

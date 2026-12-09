@@ -1,6 +1,6 @@
 import { cn } from "@/lib/cn";
 
-export function Logo({ className, light }: { className?: string; light?: boolean }) {
+export function Logo({ className, light, tagline = "Admin" }: { className?: string; light?: boolean; tagline?: string }) {
   return (
     <span className={cn("flex items-center gap-2.5", className)}>
       <span className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-primary text-white shadow-sm">
@@ -11,7 +11,7 @@ export function Logo({ className, light }: { className?: string; light?: boolean
       </span>
       <span className="leading-tight">
         <span className={cn("block text-[16px] font-bold tracking-tight", light ? "text-white" : "text-ink")}>WorkTrack</span>
-        <span className={cn("block text-[11px] font-medium uppercase tracking-[0.12em]", light ? "text-white/70" : "text-subtle")}>Admin</span>
+        <span className={cn("block text-[11px] font-medium uppercase tracking-[0.12em]", light ? "text-white/70" : "text-subtle")}>{tagline}</span>
       </span>
     </span>
   );
