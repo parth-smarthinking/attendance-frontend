@@ -1,0 +1,281 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { Download, Eye, Pencil, Plus, Power, Upload, UsersRound } from "lucide-react";
+
+import { PageHeader } from "@/components/shared/layout/PageHeader";
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  IconButton,
+  LinkButton,
+  Pagination,
+  PersonCell,
+  SearchInput,
+  Select,
+  Table,
+  Tabs,
+  Td,
+  Th,
+  Tr,
+} from "@/components/shared/ui";
+import { ActiveBadge, DeviceBadge } from "@/components/shared/ui/status";
+import { SortTh, nextSort, type SortDir } from "@/components/admin-portal/users/SortTh";
+import { UserStatusModal } from "@/components/admin-portal/users/UserStatusModal";
+import { fmtDateTime, fmtRole } from "@/lib/format";
+import { departments, deptById, shiftById, siteById, sites, userById, users as seedUsers } from "@/lib/mock-data";
+import type { Role, User } from "@/lib/types";
+
+type RoleTab = "all" | "employees" | "managers" | "admins";
+type SortKey = "code" | "name" | "department" | "lastLogin";
+
+const TAB_ROLES: Record<RoleTab, Role[] | null> = {
+  all: null,
+  employees: ["EMPLOYEE"],
+  managers: ["MANAGER"],
+  admins: ["ADMIN", "SUPER_ADMIN"],
+};
+
+const ROLE_TONE: Record<Role, "navy" | "blue" | "purple" | "grey"> = {
+  SUPER_ADMIN: "navy",
+  ADMIN: "blue",
+  MANAGER: "purple",
+  EMPLOYEE: "grey",
+};
+
+/** W7 — Users list. */
+export default function UsersPage() {
+  const [list, setList] = useState<User[]>(seedUsers);
+  const [tab, setTab] = useState<RoleTab>("all");
+  const [status, setStatus] = useState("");
+  const [deptId, setDeptId] = useState("");
+  const [siteId, setSiteId] = useState("");
+  const [managerId, setManagerId] = useState("");
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "code", dir: "asc" });
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [confirm, setConfirm] = useState<User | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const managers = useMemo(() => seedUsers.filter((u) => u.role === "MANAGER" || u.role === "ADMIN"), []);
+
+  const base = list.filter(
+    (u) =>
+      (!status || u.status === status) &&
+      (!deptId || u.departmentId === deptId) &&
+      (!siteId || u.siteIds.includes(siteId)) &&
+      (!managerId || u.managerId === managerId) &&
+      (!query || `${u.fullName} ${u.employeeCode} ${u.phone} ${u.email ?? ""}`.toLowerCase().includes(query.toLowerCase())),
+  );
+  const tabCount = (t: RoleTab) => base.filter((u) => !TAB_ROLES[t] || TAB_ROLES[t]!.includes(u.role)).length;
+
+  const rows = base
+    .filter((u) => !TAB_ROLES[tab] || TAB_ROLES[tab]!.includes(u.role))
+    .sort((a, b) => {
+      const val = (u: User) =>
+        sort.key === "code" ? u.employeeCode : sort.key === "name" ? u.fullName : sort.key === "department" ? (deptById(u.departmentId)?.name ?? "") : (u.lastLoginAt ?? "");
+      const r = val(a).localeCompare(val(b));
+      return sort.dir === "asc" ? r : -r;
+    });
+  const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
+
+  const reset = <T,>(fn: (v: T) => void) => (v: T) => {
+    fn(v);
+    setPage(1);
+  };
+  const onSort = (k: SortKey) => setSort(nextSort(sort, k));
+
+  const toggleStatus = (u: User) => {
+    const next = u.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
+    setList((l) => l.map((x) => (x.id === u.id ? { ...x, status: next } : x)));
+    setNotice(`${u.fullName} was ${next === "ACTIVE" ? "activated" : "deactivated"}.`);
+    setConfirm(null);
+  };
+
+  const hasFilters = status || deptId || siteId || managerId || query;
+
+  return (
+    <>
+      <PageHeader
+        title="Users"
+        subtitle="Employees, managers and admins who use WorkTrack"
+        breadcrumbs={[{ label: "Users" }]}
+        actions={
+          <>
+            <Button variant="secondary">
+              <Download size={16} /> Export
+            </Button>
+            <LinkButton href="/users/import" variant="secondary">
+              <Upload size={16} /> Bulk import
+            </LinkButton>
+            <LinkButton href="/users/new">
+              <Plus size={16} /> Add user
+            </LinkButton>
+          </>
+        }
+      />
+
+      <Tabs
+        className="mb-5"
+        value={tab}
+        onChange={reset(setTab)}
+        tabs={[
+          { value: "all", label: "Everyone", count: tabCount("all") },
+          { value: "employees", label: "Employees", count: tabCount("employees") },
+          { value: "managers", label: "Managers", count: tabCount("managers") },
+          { value: "admins", label: "Admins", count: tabCount("admins") },
+        ]}
+      />
+
+      <div className="mb-5 flex flex-wrap items-center gap-3">
+        <Select value={status} onChange={(e) => reset(setStatus)(e.target.value)} className="w-40">
+          <option value="">All statuses</option>
+          <option value="ACTIVE">Active</option>
+          <option value="INACTIVE">Inactive</option>
+        </Select>
+        <Select value={deptId} onChange={(e) => reset(setDeptId)(e.target.value)} className="w-48">
+          <option value="">All departments</option>
+          {departments.map((d) => (
+            <option key={d.id} value={d.id}>{d.name}</option>
+          ))}
+        </Select>
+        <Select value={siteId} onChange={(e) => reset(setSiteId)(e.target.value)} className="w-48">
+          <option value="">All sites</option>
+          {sites.map((s) => (
+            <option key={s.id} value={s.id}>{s.name}</option>
+          ))}
+        </Select>
+        <Select value={managerId} onChange={(e) => reset(setManagerId)(e.target.value)} className="w-48">
+          <option value="">All managers</option>
+          {managers.map((m) => (
+            <option key={m.id} value={m.id}>{m.fullName}</option>
+          ))}
+        </Select>
+        {hasFilters && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setStatus("");
+              setDeptId("");
+              setSiteId("");
+              setManagerId("");
+              setQuery("");
+              setPage(1);
+            }}
+          >
+            Clear filters
+          </Button>
+        )}
+        <SearchInput value={query} onChange={reset(setQuery)} placeholder="Find people" className="ml-auto w-64" />
+      </div>
+
+      {notice && (
+        <div className="mb-4 flex items-center justify-between rounded-[var(--radius-card)] border border-success/30 bg-success-soft px-4 py-2.5 text-[13.5px] text-[#0f7a58]">
+          {notice}
+          <button type="button" className="text-[12.5px] font-medium hover:underline" onClick={() => setNotice(null)}>Dismiss</button>
+        </div>
+      )}
+
+      <Card>
+        <Table>
+          <thead>
+            <tr>
+              <SortTh k="name" sort={sort} onSort={onSort}>Name</SortTh>
+              <SortTh k="code" sort={sort} onSort={onSort}>Employee code</SortTh>
+              <Th>Phone</Th>
+              <Th>Email</Th>
+              <Th>Role</Th>
+              <SortTh k="department" sort={sort} onSort={onSort}>Department</SortTh>
+              <Th>Manager</Th>
+              <Th>Sites</Th>
+              <Th>Shift</Th>
+              <Th>Device</Th>
+              <Th>Status</Th>
+              <SortTh k="lastLogin" sort={sort} onSort={onSort}>Last login</SortTh>
+              <Th className="text-right">Actions</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {pageRows.map((u) => {
+              const siteIds = [u.primarySiteId, ...u.siteIds.filter((s) => s !== u.primarySiteId)];
+              return (
+                <Tr key={u.id}>
+                  <Td>
+                    <PersonCell name={u.fullName} sub={u.designation} href={`/users/${u.id}`} />
+                  </Td>
+                  <Td className="font-medium">{u.employeeCode}</Td>
+                  <Td className="text-muted">{u.phone}</Td>
+                  <Td className="text-muted">{u.email ?? <span className="text-subtle">–</span>}</Td>
+                  <Td><Badge tone={ROLE_TONE[u.role]}>{fmtRole(u.role)}</Badge></Td>
+                  <Td className="text-muted">{deptById(u.departmentId)?.name}</Td>
+                  <Td className="text-muted">{userById(u.managerId)?.fullName ?? "–"}</Td>
+                  <Td>
+                    <div className="flex gap-1">
+                      {siteIds.map((id, i) => (
+                        <Badge key={id} tone={i === 0 ? "blue" : "grey"}>{siteById(id)?.name}</Badge>
+                      ))}
+                    </div>
+                  </Td>
+                  <Td className="text-muted">{shiftById(u.shiftId)?.name}</Td>
+                  <Td><DeviceBadge status={u.deviceStatus} /></Td>
+                  <Td><ActiveBadge active={u.status === "ACTIVE"} /></Td>
+                  <Td className="text-muted">{fmtDateTime(u.lastLoginAt)}</Td>
+                  <Td className="text-right">
+                    <div className="flex justify-end gap-0.5">
+                      <Link href={`/users/${u.id}`} aria-label="View" title="View" className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] text-muted hover:bg-porcelain hover:text-ink">
+                        <Eye size={16} />
+                      </Link>
+                      <Link href={`/users/${u.id}`} aria-label="Edit" title="Edit" className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] text-muted hover:bg-porcelain hover:text-ink">
+                        <Pencil size={16} />
+                      </Link>
+                      <IconButton
+                        aria-label={u.status === "ACTIVE" ? "Deactivate" : "Activate"}
+                        title={u.status === "ACTIVE" ? "Deactivate" : "Activate"}
+                        onClick={() => setConfirm(u)}
+                        className={`h-8 w-8 ${u.status === "ACTIVE" ? "hover:bg-danger-soft hover:text-danger" : "hover:bg-success-soft hover:text-success"}`}
+                      >
+                        <Power size={16} />
+                      </IconButton>
+                    </div>
+                  </Td>
+                </Tr>
+              );
+            })}
+            {!pageRows.length && (
+              <tr>
+                <Td colSpan={13}>
+                  <EmptyState icon={<UsersRound size={28} />} title="No users match" text="Try another tab, filter or search." />
+                </Td>
+              </tr>
+            )}
+          </tbody>
+        </Table>
+        <div className="flex flex-wrap items-center border-t border-line pl-4">
+          <Select
+            value={pageSize}
+            onChange={(e) => {
+              setPageSize(Number(e.target.value));
+              setPage(1);
+            }}
+            className="h-8 w-28 text-[13px]"
+            aria-label="Rows per page"
+          >
+            {[10, 20, 50].map((n) => (
+              <option key={n} value={n}>{n} / page</option>
+            ))}
+          </Select>
+          <div className="flex-1">
+            <Pagination page={page} pageSize={pageSize} total={rows.length} onPage={setPage} />
+          </div>
+        </div>
+      </Card>
+
+      <UserStatusModal user={confirm} onClose={() => setConfirm(null)} onConfirm={toggleStatus} />
+    </>
+  );
+}
