@@ -1,0 +1,169 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { Camera, CircleCheck, ClipboardList, Globe, KeyRound, Lock, MapPin, RotateCcw, Save, ShieldCheck, Smartphone, X, type LucideIcon } from "lucide-react";
+
+import { PageHeader } from "@/components/shared/layout/PageHeader";
+import { SettingField, settingLabel, validateSetting, type SettingValue } from "@/components/admin-portal/settings/SettingField";
+import { Badge, Button, Card, CardHeader } from "@/components/shared/ui";
+import { cn } from "@/lib/cn";
+import { fmtRole } from "@/lib/format";
+import { settings } from "@/lib/mock-data";
+import { useCurrentAdmin } from "@/lib/admin-portal/session";
+import type { Setting } from "@/lib/types";
+
+type Group = Setting["group"];
+type Values = Record<string, SettingValue>;
+
+const GROUPS: { group: Group; icon: LucideIcon; text: string }[] = [
+  { group: "Location", icon: MapPin, text: "GPS accuracy, freshness and geofence defaults" },
+  { group: "Attendance", icon: ClipboardList, text: "Check-in window, auto check-out and clock checks" },
+  { group: "Selfie", icon: Camera, text: "Selfie storage and retention" },
+  { group: "Devices", icon: Smartphone, text: "Device binding and approval" },
+  { group: "Security", icon: KeyRound, text: "OTP login limits" },
+  { group: "General", icon: Globe, text: "Business timezone" },
+];
+
+const initialValues = (): Values => Object.fromEntries(settings.map((s) => [s.key, s.value]));
+
+/** W16 — System settings (Super Admin only). Saving writes an audit entry per changed key. */
+export default function SettingsPage() {
+  const admin = useCurrentAdmin();
+  const canEdit = admin.role === "SUPER_ADMIN";
+  const [group, setGroup] = useState<Group>("Location");
+  const [saved, setSaved] = useState<Values>(initialValues);
+  const [values, setValues] = useState<Values>(initialValues);
+  const [banner, setBanner] = useState<string[] | null>(null);
+
+  const dirtyKeys = useMemo(() => settings.filter((s) => values[s.key] !== saved[s.key]).map((s) => s.key), [values, saved]);
+  const errors = useMemo(() => Object.fromEntries(settings.map((s) => [s.key, validateSetting(s, values[s.key])])), [values]);
+  const hasErrors = Object.values(errors).some(Boolean);
+  const meta = GROUPS.find((g) => g.group === group)!;
+  const groupSettings = settings.filter((s) => s.group === group);
+
+  const change = (key: string, v: SettingValue) => {
+    setValues((prev) => ({ ...prev, [key]: v }));
+    setBanner(null);
+  };
+
+  const save = () => {
+    if (!canEdit || hasErrors || !dirtyKeys.length) return;
+    // PUT /settings/:key for each dirty key — the API writes one audit_logs row (action UPDATE, entity setting) per key.
+    setSaved(values);
+    setBanner(dirtyKeys);
+  };
+
+  const reset = () => {
+    setValues(saved);
+    setBanner(null);
+  };
+
+  return (
+    <>
+      <PageHeader
+        title="Settings"
+        subtitle="System-wide rules for location, attendance, selfies, devices and login"
+        breadcrumbs={[{ label: "Settings" }]}
+        actions={
+          dirtyKeys.length > 0 && (
+            <Badge tone="amber" dot>
+              {dirtyKeys.length} unsaved change{dirtyKeys.length > 1 ? "s" : ""}
+            </Badge>
+          )
+        }
+      />
+
+      <div
+        className={cn(
+          "mb-6 flex items-start gap-3 rounded-[var(--radius-card)] border px-4 py-3 text-[13.5px]",
+          canEdit ? "border-primary/25 bg-primary-soft text-navy" : "border-warning/30 bg-warning-soft text-[#a86a10]",
+        )}
+      >
+        {canEdit ? <ShieldCheck size={18} className="mt-0.5 shrink-0" /> : <Lock size={18} className="mt-0.5 shrink-0" />}
+        <span>
+          Only <span className="font-semibold">Super Admin</span> can edit system settings. You are signed in as{" "}
+          <span className="font-semibold">{admin.name}</span> ({fmtRole(admin.role)})
+          {canEdit ? ". Every saved change is recorded in the audit log." : ", so these settings are read-only."}
+        </span>
+      </div>
+
+      {banner && (
+        <div role="status" className="mb-6 flex items-start gap-3 rounded-[var(--radius-card)] border border-success/30 bg-success-soft px-4 py-3 text-[13.5px] text-[#0f7a58]">
+          <CircleCheck size={18} className="mt-0.5 shrink-0" />
+          <span className="flex-1">
+            Saved {banner.length} setting{banner.length > 1 ? "s" : ""}: {banner.map(settingLabel).join(", ")}. An audit entry (UPDATE · setting) was written
+            for each change with the old and new value.
+          </span>
+          <button type="button" onClick={() => setBanner(null)} aria-label="Dismiss" className="opacity-70 hover:opacity-100">
+            <X size={16} />
+          </button>
+        </div>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
+        {/* Group list */}
+        <nav className="h-fit overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)]">
+          {GROUPS.map(({ group: g, icon: Icon }) => {
+            const active = g === group;
+            const dirty = settings.some((s) => s.group === g && dirtyKeys.includes(s.key));
+            const count = settings.filter((s) => s.group === g).length;
+            return (
+              <button
+                key={g}
+                type="button"
+                onClick={() => setGroup(g)}
+                className={cn(
+                  "flex w-full items-center gap-3 border-b border-line px-4 py-3.5 text-left text-[14px] transition-colors last:border-b-0",
+                  active ? "bg-primary font-semibold text-white" : "text-ink hover:bg-porcelain",
+                )}
+              >
+                <Icon size={17} className={active ? "text-white" : "text-subtle"} />
+                <span className="flex-1">{g}</span>
+                {dirty && <span className={cn("h-2 w-2 rounded-full", active ? "bg-white" : "bg-warning")} title="Unsaved changes" />}
+                <span className={cn("text-[12px]", active ? "text-white/80" : "text-subtle")}>{count}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Form */}
+        <Card>
+          <CardHeader title={`${group} settings`} subtitle={meta.text} icon={<meta.icon size={18} />} />
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              save();
+            }}
+            className="px-5 py-5"
+          >
+            <div className="grid gap-x-6 gap-y-5 md:grid-cols-2">
+              {groupSettings.map((s) => (
+                <SettingField
+                  key={s.key}
+                  setting={s}
+                  value={values[s.key]}
+                  dirty={dirtyKeys.includes(s.key)}
+                  error={errors[s.key]}
+                  disabled={!canEdit}
+                  onChange={(v) => change(s.key, v)}
+                />
+              ))}
+            </div>
+
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+              <Button type="submit" size="lg" className="flex-1" disabled={!canEdit || !dirtyKeys.length || hasErrors}>
+                <Save size={16} /> Save changes{dirtyKeys.length ? ` (${dirtyKeys.length})` : ""}
+              </Button>
+              <Button variant="secondary" size="lg" onClick={reset} disabled={!dirtyKeys.length}>
+                <RotateCcw size={16} /> Reset
+              </Button>
+            </div>
+            <p className="mt-3 text-[12px] text-muted">
+              Save applies changes across all groups. Changes take effect on the next punch; values are not persisted in this demo.
+            </p>
+          </form>
+        </Card>
+      </div>
+    </>
+  );
+}

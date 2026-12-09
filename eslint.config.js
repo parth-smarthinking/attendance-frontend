@@ -7,6 +7,6 @@ module.exports = defineConfig([
   expoConfig,
   prettierConfig,
   {
-    ignores: ['dist/*', '.expo/*', 'admin-portal/*'],
+    ignores: ['dist/*', '.expo/*', 'web-portal/*'],
   },
 ]);
