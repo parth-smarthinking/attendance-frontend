@@ -31,6 +31,14 @@ Pages still read `lib/mock-data.ts`. To connect a page, call the endpoint and ma
 | W16 Reports | `GET /reports/{daily,muster,late,blocked,punch-audit,payroll}`, `POST /reports/export`, `GET /reports/exports/:id`, `GET /reports/exports`\* |
 | W17 Settings | `GET /settings`, `PATCH /settings` |
 | Audit log | `GET /audit-logs` |
+| **Employee pages (`/me`, payloads in `me.ts`)** | |
+| M2/M3 Employee login | `POST /auth/otp/send`, `POST /auth/otp/verify` (device `platform: "WEB"`) |
+| M4 Device pending | `GET /me/today` (`device_status`) |
+| M5 Location permission | `POST /attendance/client-events` (`PERMISSION_DENIED`) |
+| M6 Home | `GET /me/today`, `POST /attendance/client-events` (`LOCATION_OFF`) |
+| M7 Selfie + punch | `POST /attendance/check-in`, `POST /attendance/check-out` (multipart, `toPunchFormData()`) |
+| M8 My attendance | `GET /me/attendance?month=`, `GET /me/attendance/:date` |
+| M9 Profile | `GET /me/profile`, `POST /auth/logout` |
 
 \* Not in the BRD. The screen needs it, so the shape here is a proposal for the backend team to confirm.
 
@@ -40,3 +48,11 @@ Pages still read `lib/mock-data.ts`. To connect a page, call the endpoint and ma
 - `entity_label` on audit log entries. Without it, the mapper builds a label from the type and id.
 - `site_id` as a holiday filter.
 - The OTP challenge shape returned by `/auth/login` when the second factor is on.
+
+## Employee web pages: assumptions to confirm
+
+- The backend accepts `platform: "WEB"` in device registration. The browser makes its own device ID (`web-<uuid>`, kept in localStorage), so clearing browser data registers a new PENDING device.
+- Web punches always send `is_mocked=false`, `is_rooted=false` and `provider="browser"`, because a browser can't detect fake GPS, root or emulators. The server's accuracy, freshness and geofence checks still apply.
+- `GET /me/today` also returns `check_in_site`, `status`, `late_minutes` and `worked_minutes`, so Home doesn't need a second call.
+- `GET /me/attendance/:date` returns `site`, and `GET /me/profile` returns `date_of_joining` and `device.device_uid`.
+- Until the backend exists, `/me` uses the mock in `src/lib/employee/mock-api.ts`, which follows the BRD 5.1 validation order. Set `NEXT_PUBLIC_USE_MOCK_API=false` to hide the demo controls.

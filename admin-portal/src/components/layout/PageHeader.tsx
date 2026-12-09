@@ -7,17 +7,20 @@ export function PageHeader({
   subtitle,
   breadcrumbs,
   actions,
+  homeHref = "/dashboard",
 }: {
   title: ReactNode;
   subtitle?: ReactNode;
   breadcrumbs?: { label: string; href?: string }[];
   actions?: ReactNode;
+  /** Where the breadcrumb home icon goes (employee pages use /me). */
+  homeHref?: string;
 }) {
   return (
     <div className="mb-6">
       {breadcrumbs && (
         <nav className="mb-2 flex items-center gap-1.5 text-[13px] text-muted">
-          <Link href="/dashboard" className="hover:text-primary" aria-label="Home">
+          <Link href={homeHref} className="hover:text-primary" aria-label="Home">
             <Home size={14} />
           </Link>
           {breadcrumbs.map((b) => (

@@ -10,7 +10,7 @@ import { Avatar, Badge, Button, Card, CardHeader, EmptyState, LinkButton, Table,
 import { ActiveBadge, DeviceBadge, StatusBadge } from "@/components/ui/status";
 import { UserForm, type UserFormValues } from "@/components/users/UserForm";
 import { UserStatusModal } from "@/components/users/UserStatusModal";
-import { fmtDate, fmtDateOfIso, fmtDateTime, fmtMinutes, fmtRole, fmtTime, fmtWeekday } from "@/lib/format";
+import { fmtDate, fmtDateOfIso, fmtDateTime, fmtMinutes, fmtPlatform, fmtRole, fmtTime, fmtWeekday } from "@/lib/format";
 import { attendanceDays, deptById, devices, shiftById, siteById, userById } from "@/lib/mock-data";
 import type { User } from "@/lib/types";
 
@@ -210,7 +210,7 @@ export default function UserDetailPage() {
                     </span>
                   </Td>
                   <Td className="font-mono text-[12.5px] text-muted">{d.deviceUid}</Td>
-                  <Td className="text-muted">{d.platform === "IOS" ? "iOS" : "Android"} {d.osVersion}</Td>
+                  <Td className="text-muted">{fmtPlatform(d.platform)} {d.osVersion}</Td>
                   <Td className="text-muted">{d.appVersion}</Td>
                   <Td>
                     {d.isRooted || d.isEmulator ? (

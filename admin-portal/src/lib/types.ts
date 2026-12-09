@@ -3,7 +3,8 @@
 export type Role = "SUPER_ADMIN" | "ADMIN" | "MANAGER" | "EMPLOYEE";
 export type UserStatus = "ACTIVE" | "INACTIVE";
 export type DeviceStatus = "PENDING" | "APPROVED" | "REJECTED" | "REVOKED";
-export type Platform = "ANDROID" | "IOS";
+/** WEB = employee web pages (browser-generated device ID). */
+export type Platform = "ANDROID" | "IOS" | "WEB";
 export type GeofenceType = "CIRCLE" | "POLYGON";
 export type SiteStatus = "ACTIVE" | "INACTIVE";
 export type PunchType = "CHECK_IN" | "CHECK_OUT";

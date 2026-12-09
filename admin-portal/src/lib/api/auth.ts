@@ -76,7 +76,8 @@ export interface OtpSendRequest {
 
 export interface DeviceInfoDto {
   device_uid: string;
-  platform: "ANDROID" | "IOS";
+  /** WEB for the browser client (assumed; backend must accept it). */
+  platform: "ANDROID" | "IOS" | "WEB";
   model: string | null;
   os_version: string | null;
   app_version: string;
@@ -84,6 +85,7 @@ export interface DeviceInfoDto {
   is_emulator: boolean;
 }
 
+/** device_uid: the browser client generates a UUID once and keeps it in localStorage (web stand-in for DEV-02). */
 export interface OtpVerifyRequest {
   phone: string;
   otp: string;

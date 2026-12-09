@@ -34,3 +34,5 @@ export const humanize = (code: string) =>
 
 export const initials = (name: string) =>
   name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase();
+
+export const fmtPlatform = (p: string) => ({ IOS: "iOS", ANDROID: "Android", WEB: "Web browser" })[p] ?? p;

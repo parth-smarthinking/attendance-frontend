@@ -10,7 +10,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Badge, Button, Card, EmptyState, Pagination, PersonCell, SearchInput, Select, Table, Tabs, Td, Th, Tr } from "@/components/ui";
 import { DeviceBadge } from "@/components/ui/status";
 import { SortTh, nextSort, type SortDir } from "@/components/users/SortTh";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDateTime, fmtPlatform } from "@/lib/format";
 import { devices as seedDevices, sites, userById } from "@/lib/mock-data";
 import type { Device, DeviceStatus } from "@/lib/types";
 
@@ -143,6 +143,7 @@ export default function DevicesPage() {
               <option value="">All platforms</option>
               <option value="ANDROID">Android</option>
               <option value="IOS">iOS</option>
+              <option value="WEB">Web browser</option>
             </Select>
             <Select value={flag} onChange={(e) => { setFlag(e.target.value); setPage(1); }} className="w-48">
               <option value="">Any integrity</option>
@@ -216,7 +217,7 @@ export default function DevicesPage() {
                   <Td>
                     <PersonCell name={u.fullName} sub={u.employeeCode} href={`/users/${u.id}`} size={30} />
                   </Td>
-                  <Td className="text-muted">{d.platform === "IOS" ? "iOS" : "Android"}</Td>
+                  <Td className="text-muted">{fmtPlatform(d.platform)}</Td>
                   <Td className="text-muted">{d.osVersion}</Td>
                   <Td className="text-muted">
                     {d.appVersion}

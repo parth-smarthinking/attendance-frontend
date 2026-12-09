@@ -19,5 +19,6 @@ export * from "./reports";
 export * from "./settings";
 export * from "./audit-logs";
 export * from "./files";
+export * from "./me";
 export * from "./endpoints";
 export * from "./mappers";
