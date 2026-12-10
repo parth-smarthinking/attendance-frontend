@@ -3,28 +3,14 @@
 import { useState } from "react";
 import { CircleX } from "lucide-react";
 
-import { Button, Checkbox, Field, Input, Modal, Select } from "@/components/shared/ui";
-import { addDays } from "@/lib/mock-utils";
+import { Button, Checkbox, Field, Input, Modal } from "@/components/shared/ui";
 import type { ApiKeyScope } from "@/lib/types";
 
 import { API_KEY_SCOPES } from "./api-key-utils";
 
-const EXPIRY = [
-  { value: "never", label: "Never expires" },
-  { value: "30", label: "In 30 days" },
-  { value: "90", label: "In 90 days" },
-  { value: "365", label: "In 1 year" },
-  { value: "custom", label: "On a date…" },
-] as const;
-type Expiry = (typeof EXPIRY)[number]["value"];
+export type ApiKeyInput = { name: string; scopes: ApiKeyScope[] };
 
-const todayYmd = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
-/** End of the chosen day in IST, as ISO (UTC). */
-const endOfDayIst = (ymd: string) => new Date(Date.parse(`${ymd}T23:59:59+05:30`)).toISOString();
-
-export type ApiKeyInput = { name: string; scopes: ApiKeyScope[]; expiresAt: string | null };
-
-/** W19 — Create API key: name, permissions, optional expiry. */
+/** Create API key: name and permissions. */
 export function ApiKeyFormModal({
   open,
   onClose,
@@ -36,7 +22,7 @@ export function ApiKeyFormModal({
   onCreate: (input: ApiKeyInput) => Promise<void>;
 }) {
   return (
-    <Modal open={open} onClose={onClose} title="Create API key" subtitle="For a payroll, HRMS or reporting system that reads attendance data" width={560}>
+    <Modal open={open} onClose={onClose} title="Create API key" subtitle="For a payroll or HRMS system that connects to WorkTrack" width={560}>
       {open && <Body onClose={onClose} onCreate={onCreate} />}
     </Modal>
   );
@@ -44,30 +30,24 @@ export function ApiKeyFormModal({
 
 function Body({ onClose, onCreate }: { onClose: () => void; onCreate: (input: ApiKeyInput) => Promise<void> }) {
   const [name, setName] = useState("");
-  const [scopes, setScopes] = useState<ApiKeyScope[]>([]);
-  const [expiry, setExpiry] = useState<Expiry>("never");
-  const [date, setDate] = useState("");
+  const [scopes, setScopes] = useState<ApiKeyScope[]>(["payroll:read"]);
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const today = todayYmd();
-  const nameError = name.trim().length < 3 ? "Enter a name of at least 3 characters" : undefined;
+  const nameError = !name.trim() ? "Enter a name" : undefined;
   const scopeError = !scopes.length ? "Choose at least one permission" : undefined;
-  const dateError = expiry === "custom" && (!date || date <= today) ? "Pick a date after today" : undefined;
-  const invalid = !!(nameError || scopeError || dateError);
 
   const toggle = (s: ApiKeyScope, on: boolean) => setScopes((list) => (on ? [...list, s] : list.filter((x) => x !== s)));
 
   const submit = async () => {
     setTouched(true);
-    if (invalid) return;
-    const expiresAt = expiry === "never" ? null : endOfDayIst(expiry === "custom" ? date : addDays(today, Number(expiry)));
+    if (nameError || scopeError) return;
     setSaving(true);
     setError(null);
     try {
       // Keep the scopes in display order.
-      await onCreate({ name: name.trim(), scopes: API_KEY_SCOPES.map((s) => s.value).filter((s) => scopes.includes(s)), expiresAt });
+      await onCreate({ name: name.trim(), scopes: API_KEY_SCOPES.map((s) => s.value).filter((s) => scopes.includes(s)) });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't create the API key.");
       setSaving(false);
@@ -93,26 +73,7 @@ function Body({ onClose, onCreate }: { onClose: () => void; onCreate: (input: Ap
               </div>
             ))}
           </div>
-          {touched && scopeError ? (
-            <p className="mt-1 text-[12px] text-danger">{scopeError}</p>
-          ) : (
-            <p className="mt-1 text-[12px] text-muted">Keys can only read data. They can&apos;t add, change or delete anything.</p>
-          )}
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Expiry">
-            <Select value={expiry} onChange={(e) => setExpiry(e.target.value as Expiry)}>
-              {EXPIRY.map((o) => (
-                <option key={o.value} value={o.value}>{o.label}</option>
-              ))}
-            </Select>
-          </Field>
-          {expiry === "custom" && (
-            <Field label="Expiry date" required error={touched ? dateError : undefined}>
-              <Input type="date" value={date} min={addDays(today, 1)} onChange={(e) => setDate(e.target.value)} />
-            </Field>
-          )}
+          {touched && scopeError && <p className="mt-1 text-[12px] text-danger">{scopeError}</p>}
         </div>
       </div>
 

@@ -8,7 +8,7 @@ import { Button, Modal } from "@/components/shared/ui";
 import { scopeLabel } from "./api-key-utils";
 import type { ApiKey } from "@/lib/types";
 
-/** W19 — the full key, shown once right after it is created. */
+/** The full key, shown once right after it is created. */
 export function ApiKeyCreatedModal({ created, onClose }: { created: { apiKey: ApiKey; key: string } | null; onClose: () => void }) {
   return (
     <Modal open={!!created} onClose={onClose} title="API key created" subtitle={created?.apiKey.name} width={560}>
@@ -53,8 +53,7 @@ function Body({ created, onClose }: { created: { apiKey: ApiKey; key: string }; 
       {copyFailed && <p className="mt-1 text-[12px] text-danger">Couldn&apos;t copy automatically. Select the key and copy it by hand.</p>}
 
       <p className="mt-4 text-[12.5px] text-muted">
-        Permissions: {created.apiKey.scopes.map(scopeLabel).join(", ")}. The other system sends it in the <code className="font-mono">Authorization: Bearer</code>{" "}
-        header.
+        Permissions: {created.apiKey.scopes.map(scopeLabel).join(", ")}. The other system sends it in the <code className="font-mono">X-Api-Key</code> header.
       </p>
 
       <div className="-mx-5 -mb-4 mt-5 flex justify-end gap-2 border-t border-line px-5 py-3">

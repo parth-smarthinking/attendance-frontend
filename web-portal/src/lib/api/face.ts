@@ -1,54 +1,41 @@
 /**
- * Face enrolment payloads (Phase 3). Used by W18, the Face tab on the user detail page: face profile
- * status, enrol 3 photos, re-enrol, reset. Not in the BRD yet: the shapes are a proposal for the
- * backend team to confirm.
+ * Face enrolment payloads (Phase 3, BRD 10.3 FACE-01). Used by the Face tab on the user detail page.
+ * Admin and Super Admin.
+ *
+ * The server never keeps the 3 reference photos: it checks them (exactly one face, a live person,
+ * the same person in all 3), stores only an encrypted face signature, and discards the images.
  */
-
-import type { FacePose, FaceProfileStatus } from "@/lib/types";
 
 import type { Id, IsoDateTime } from "./common";
 
-/* ---------- GET /users/:id/face ---------- */
+/** RESET = the profile was deleted; NOT_ENROLLED = there never was one. */
+export type FaceProfileStatusDto = "NOT_ENROLLED" | "PENDING" | "ACTIVE" | "RESET";
 
-export interface FacePhotoDto {
-  pose: FacePose;
-  /** Private storage key; the response also carries a 5-minute signed link (as for selfies, SLF-04). */
-  storage_key: string;
-  url: string | null;
-  captured_at: IsoDateTime;
-}
+/* ---------- GET /users/:id/face  (response { data }) ---------- */
 
 export interface FaceProfileDto {
-  user_id: Id;
-  status: FaceProfileStatus;
-  photos: FacePhotoDto[];
+  status: FaceProfileStatusDto;
+  model_version: string | null;
+  /** User id of whoever enrolled the face. */
+  enrolled_by: Id | null;
   enrolled_at: IsoDateTime | null;
-  enrolled_by: { id: Id; full_name: string } | null;
-  reenrol_reason: string | null;
-  /** Set by the system when it wants new photos, e.g. "Photos are more than 12 months old". */
-  attention_reason: string | null;
+  updated_at: IsoDateTime | null;
 }
 
-/* ---------- POST /users/:id/face/enrol | /users/:id/face/re-enrol ---------- */
+/* ---------- POST /users/:id/face/enrol  (response { data }) ---------- */
 
 /**
- * multipart/form-data: photo_front, photo_left, photo_right (JPEG / PNG, at most 5 MB each), and
- * `reason` (3-255 characters) on re-enrol. The server checks each photo (exactly one face, sharp,
- * well lit) and answers VALIDATION_ERROR with the failing field when one doesn't pass. Re-enrol
- * replaces all 3 photos.
+ * multipart/form-data with exactly 3 files in the `photos` field (JPEG / PNG, at most 5 MB each) and
+ * no other fields. Enrolling again replaces the face signature (re-enrol). Errors: VALIDATION_ERROR
+ * ("No face was found in photo 2", "…more than one face", "…not the same person"), LIVENESS_FAILED,
+ * SERVICE_UNAVAILABLE when face recognition isn't set up on the server.
  */
-export interface FaceEnrolFields {
-  photo_front: Blob;
-  photo_left: Blob;
-  photo_right: Blob;
-  reason?: string;
-}
 export type FaceEnrolResponse = FaceProfileDto;
 
-/* ---------- POST /users/:id/face/reset ---------- */
+/* ---------- POST /users/:id/face/reset  (response { data }) ---------- */
 
-/** Deletes the face profile and its photos. Reason required (3-255 characters), saved in the audit log. */
+/** Reason optional (1-500 characters), saved in the audit log. */
 export interface FaceResetRequest {
-  reason: string;
+  reason?: string;
 }
 export type FaceResetResponse = FaceProfileDto;

@@ -40,7 +40,7 @@ import type { DepartmentDto } from "./departments";
 import type { DeviceDto } from "./devices";
 import type { CreateHolidayRequest, HolidayDto } from "./holidays";
 import type { CreateLeaveTypeRequest, LeaveTypeDto } from "./leave-types";
-import type { LeaveAdjustmentDto, LeaveBalanceDto, LeaveRequestDto } from "./leaves";
+import type { LeaveBalanceDto, LeaveRequestDto } from "./leaves";
 import type { RegularizationDto } from "./regularizations";
 import type { FaceProfileDto } from "./face";
 import type { HrmsSyncRunDto } from "./hrms-sync";
@@ -49,7 +49,7 @@ import type { CompanyDto } from "./companies";
 import type { LiveMapUserDto } from "./live-map";
 import type { OvertimePersonDto, OvertimeRequestDto } from "./overtime";
 import type { ApiKeyDto } from "./api-keys";
-import type { WebhookDeliveryDto, WebhookDto, WebhookRequest } from "./webhooks";
+import type { WebhookDeliveryDto, WebhookDto } from "./webhooks";
 import type { PunchDto } from "./punches";
 import type { SettingDto, SettingKey } from "./settings";
 import type { CreateShiftRequest, ShiftDto } from "./shifts";
@@ -257,19 +257,17 @@ export const fromHoliday = (h: HolidayDto): Holiday => ({
 export const fromLeaveRequest = (r: LeaveRequestDto): LeaveRequest => ({
   id: r.id,
   userId: r.user.id,
-  appliedAt: r.applied_at,
+  appliedAt: r.created_at,
   fromDate: r.from_date,
   toDate: r.to_date,
-  days: r.days,
-  halfDay: r.half_day,
+  days: Number(r.days),
+  halfDay: r.is_half_day ? r.half_day_part : null,
   reason: r.reason,
-  attachment: r.attachment
-    ? { key: r.attachment.key, fileName: r.attachment.file_name, sizeBytes: r.attachment.size_bytes, mimeType: r.attachment.mime_type }
-    : null,
+  attachment: r.attachment_key ? { key: r.attachment_key, fileName: `Attachment.${r.attachment_key.split(".").pop() ?? "jpg"}` } : null,
   status: r.status,
   approverId: r.approver?.id ?? null,
   decidedAt: r.decided_at,
-  remark: r.remark,
+  remark: r.approver_remark,
 });
 
 export const fromAuditLog = (a: AuditLogDto): AuditLog => ({
@@ -389,24 +387,28 @@ export const toAttendanceEditRequest = (
 });
 
 export const fromLeaveBalance = (b: LeaveBalanceDto): LeaveBalance => ({
+  id: b.id,
   userId: b.user.id,
+  leaveTypeId: b.leave_type.id,
   year: b.year,
-  opening: b.opening,
-  credited: b.credited,
-  lastCredit: b.last_credit,
-  adjustedThisMonth: b.adjusted_this_month,
-  used: b.used,
-  adjusted: b.adjusted,
-  balance: b.balance,
+  opening: Number(b.opening),
+  credited: Number(b.credited),
+  used: Number(b.used),
+  adjusted: Number(b.adjusted),
+  balance: Number(b.balance),
 });
 
-export const fromLeaveAdjustment = (a: LeaveAdjustmentDto): LeaveAdjustment => ({
+/**
+ * An ADJUST audit entry of a leave balance as a LeaveAdjustment. The entry keeps the balance row
+ * before and after; the change is the difference in `adjusted`.
+ */
+export const fromLeaveAdjustmentAudit = (a: AuditLogDto, userId: string, year: number): LeaveAdjustment => ({
   id: a.id,
-  userId: a.user_id,
-  year: a.year,
-  days: a.days,
-  reason: a.reason,
-  adjustedByName: a.adjusted_by?.full_name ?? null,
+  userId,
+  year,
+  days: Number((a.after as { adjusted?: unknown } | null)?.adjusted ?? 0) - Number((a.before as { adjusted?: unknown } | null)?.adjusted ?? 0),
+  reason: a.reason ?? "",
+  adjustedByName: a.actor?.full_name ?? null,
   createdAt: a.created_at,
 });
 
@@ -418,8 +420,8 @@ export const fromLeaveType = (t: LeaveTypeDto): LeaveType => ({
   yearlyQuota: t.yearly_quota,
   carryForwardMax: t.carry_forward_max,
   allowHalfDay: t.allow_half_day,
-  attachmentRule: t.attachment_rule,
-  attachmentAfterDays: t.attachment_after_days,
+  attachmentRule: t.requires_attachment_after_days === null ? "NONE" : t.requires_attachment_after_days === 0 ? "ALWAYS" : "REQUIRED_ABOVE_DAYS",
+  attachmentAfterDays: t.requires_attachment_after_days || null,
   isActive: t.is_active,
 });
 
@@ -430,36 +432,38 @@ export const toLeaveTypeRequest = (t: Omit<LeaveType, "id">): CreateLeaveTypeReq
   yearly_quota: t.yearlyQuota,
   carry_forward_max: t.carryForwardMax,
   allow_half_day: t.allowHalfDay,
-  attachment_rule: t.attachmentRule,
-  attachment_after_days: t.attachmentRule === "REQUIRED_ABOVE_DAYS" ? t.attachmentAfterDays : null,
+  requires_attachment_after_days: t.attachmentRule === "NONE" ? null : t.attachmentRule === "ALWAYS" ? 0 : (t.attachmentAfterDays ?? 1),
   is_active: t.isActive,
 });
 
 export const fromRegularization = (r: RegularizationDto): Regularization => ({
   id: r.id,
   userId: r.user.id,
-  requestedAt: r.requested_at,
-  date: r.date,
-  type: r.type,
-  requestedIn: r.requested_in,
-  requestedOut: r.requested_out,
-  recordedIn: r.recorded_in,
-  recordedOut: r.recorded_out,
+  requestedAt: r.created_at,
+  date: r.attendance_date,
+  attendanceDayId: r.attendance_day_id,
+  type: r.reg_type,
+  requestedIn: istClock(r.requested_check_in),
+  requestedOut: istClock(r.requested_check_out),
   reason: r.reason,
   status: r.status,
   approverId: r.approver?.id ?? null,
   decidedAt: r.decided_at,
-  remark: r.remark,
+  remark: r.approver_remark,
 });
 
-export const fromFaceProfile = (f: FaceProfileDto): FaceProfile => ({
-  userId: f.user_id,
-  status: f.status,
-  photos: f.photos.map((p) => ({ pose: p.pose, url: p.url, capturedAt: p.captured_at })),
-  enrolledAt: f.enrolled_at,
-  enrolledBy: f.enrolled_by?.full_name ?? null,
-  reenrolReason: f.reenrol_reason,
-  attentionReason: f.attention_reason,
+const istClockFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+/** ISO timestamp → "HH:mm" in IST (null stays null). */
+export const istClock = (iso: string | null | undefined) => (iso ? istClockFmt.format(new Date(iso)) : null);
+
+export const fromFaceProfile = (f: FaceProfileDto, userId: string): FaceProfile => ({
+  userId,
+  status: f.status === "ACTIVE" ? "ENROLLED" : f.status === "PENDING" ? "PENDING" : "NOT_ENROLLED",
+  wasReset: f.status === "RESET",
+  enrolledAt: f.status === "RESET" ? null : f.enrolled_at,
+  enrolledById: f.status === "RESET" ? null : f.enrolled_by,
+  updatedAt: f.updated_at,
+  modelVersion: f.model_version,
 });
 
 export const fromHrmsSyncRun = (r: HrmsSyncRunDto): HrmsSyncRun => ({
@@ -525,16 +529,11 @@ export const fromCompany = (c: CompanyDto): Company => ({
 export const fromApiKey = (k: ApiKeyDto): ApiKey => ({
   id: k.id,
   name: k.name,
-  prefix: k.prefix,
+  prefix: k.key_prefix,
   scopes: k.scopes,
-  status: k.status,
+  status: k.is_active ? "ACTIVE" : "REVOKED",
   createdAt: k.created_at,
-  createdBy: k.created_by?.full_name ?? null,
-  expiresAt: k.expires_at,
   lastUsedAt: k.last_used_at,
-  revokedAt: k.revoked_at,
-  revokedBy: k.revoked_by?.full_name ?? null,
-  revokeReason: k.revoke_reason,
 });
 
 export const fromWebhook = (w: WebhookDto): Webhook => ({
@@ -542,30 +541,20 @@ export const fromWebhook = (w: WebhookDto): Webhook => ({
   url: w.url,
   events: w.events,
   isActive: w.is_active,
-  secretPrefix: w.secret_prefix,
   createdAt: w.created_at,
-  createdBy: w.created_by?.full_name ?? null,
-  lastDelivery: w.last_delivery && { at: w.last_delivery.at, success: w.last_delivery.success, httpStatus: w.last_delivery.http_status },
-});
-
-export const toWebhookRequest = (w: Pick<Webhook, "url" | "events" | "isActive">): WebhookRequest => ({
-  url: w.url.trim(),
-  events: w.events,
-  is_active: w.isActive,
+  lastDelivery: w.last_delivery_at && w.last_delivery_status ? { at: w.last_delivery_at, status: w.last_delivery_status } : null,
+  failures: w.failures,
+  pending: w.pending,
 });
 
 export const fromWebhookDelivery = (d: WebhookDeliveryDto): WebhookDelivery => ({
   id: d.id,
-  webhookId: d.webhook_id,
   event: d.event,
-  eventId: d.event_id,
-  at: d.created_at,
-  success: d.success,
-  httpStatus: d.http_status,
-  error: d.error,
-  durationMs: d.duration_ms,
+  status: d.status,
   attempts: d.attempts,
-  requestHeaders: d.request_headers,
-  requestBody: d.request_body,
-  responseBody: d.response_body,
+  httpStatus: d.status_code,
+  error: d.last_error,
+  deliveredAt: d.delivered_at,
+  createdAt: d.created_at,
+  payload: d.payload,
 });

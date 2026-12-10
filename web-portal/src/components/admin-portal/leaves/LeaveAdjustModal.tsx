@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { Minus, MinusCircle, Plus, PlusCircle } from "lucide-react";
 
 import { Button, Modal, Textarea } from "@/components/shared/ui";
-import type { LeaveBalanceRow } from "@/lib/admin-portal/leave-balances";
+import { ADJUST_STEP, type LeaveBalanceRow } from "@/lib/admin-portal/leave-balances";
 import { cn } from "@/lib/cn";
 
 import { balanceTone } from "./LeaveBalanceParts";
@@ -19,18 +19,18 @@ export interface AdjustInput {
 type Direction = "give" | "take";
 
 const MAX_DAYS = 30;
-/** Smallest change: a quarter day, so one month of leave (1.25) can be given exactly. */
-const STEP = 0.25;
+/** Smallest change the server accepts: half a day. */
+const STEP = ADJUST_STEP;
 const QUICK_DAYS = [
   { days: 0.5, label: "Half day" },
   { days: 1, label: "1 day" },
-  { days: 1.25, label: "1.25 · one month" },
+  { days: 1.5, label: "1.5 days" },
   { days: 2, label: "2 days" },
 ];
 
 /** Ready-made reasons, so HR doesn't have to think of the wording. Editable after picking. */
 const REASONS: Record<Direction, string[]> = {
-  give: ["Monthly credit missed (1.25)", "Extra day for working on a holiday", "Correcting a mistake", "Joined mid-month (pro-rata)"],
+  give: ["Extra day for working on a holiday", "Correcting a mistake", "Joined mid-year (pro-rata)", "Compensatory off"],
   take: ["Leave encashed in payroll", "Given by mistake", "Leave taken but not applied", "Correcting a mistake"],
 };
 
@@ -69,7 +69,7 @@ function Body({ row, onClose, onConfirm, busy }: { row: LeaveBalanceRow; onClose
   const [reason, setReason] = useState("");
   const [tried, setTried] = useState(false);
 
-  // Quarter-day steps (1.25 = one month of leave).
+  // Half-day steps, as the server requires.
   const takeable = Math.floor(row.balance / STEP) * STEP;
   const maxDays = direction === "take" ? Math.min(MAX_DAYS, takeable) : MAX_DAYS;
   const after = row.balance + (direction === "give" ? days : -days);
@@ -151,7 +151,7 @@ function Body({ row, onClose, onConfirm, busy }: { row: LeaveBalanceRow; onClose
                 <Plus size={16} />
               </button>
             </div>
-            <span className="text-[12.5px] text-muted">Steps of 0.25 day{direction === "take" ? ` · up to ${fmtLeaveNum(maxDays)}` : ""}</span>
+            <span className="text-[12.5px] text-muted">Steps of half a day{direction === "take" ? ` · up to ${fmtLeaveNum(maxDays)}` : ""}</span>
           </div>
           </>
         )}

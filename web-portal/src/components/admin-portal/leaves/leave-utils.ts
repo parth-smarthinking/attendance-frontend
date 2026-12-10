@@ -17,7 +17,7 @@ export const fmtSigned = (n: number) => (n > 0 ? `+${fmtLeaveNum(n)}` : n < 0 ? 
  */
 export const LEDGER = {
   opening: { label: "From last year", term: "Opening", help: "Unused days carried forward from last year." },
-  credited: { label: "Added this year", term: "Credited", help: "Days given so far this year: 1.25 every month, 15 by December." },
+  credited: { label: "Given this year", term: "Credited", help: "The yearly leave, given in full at the start of the year." },
   used: { label: "Taken", term: "Used", help: "Approved leave the employee has already taken this year." },
   adjusted: { label: "Changed by HR", term: "Adjusted", help: "Days HR gave or took away by hand (the Change balance button)." },
   balance: { label: "Days left", term: "Balance", help: "Days the employee can still take." },
@@ -38,7 +38,6 @@ export const isLowBalance = (b: Ledger) => b.balance <= LOW_BALANCE;
 /** Leave type attachment rule, in words. */
 export const ATTACHMENT_RULE_LABEL = {
   NONE: "Not needed",
-  OPTIONAL: "Optional",
   REQUIRED_ABOVE_DAYS: "Required above some days",
   ALWAYS: "Always required",
 } as const;

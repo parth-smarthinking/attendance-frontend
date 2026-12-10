@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { LoaderCircle, Pause, Pencil, Play, Plus, Send, ShieldAlert, Trash2, Webhook as WebhookIcon } from "lucide-react";
+import { KeyRound, Pause, Pencil, Play, Plus, ShieldAlert, Webhook as WebhookIcon } from "lucide-react";
 
 import { useWebhookActions } from "@/components/admin-portal/integrations/useWebhookActions";
-import { shortUrl } from "@/components/admin-portal/integrations/webhook-utils";
+import { MAX_DELIVERY_ATTEMPTS, shortUrl } from "@/components/admin-portal/integrations/webhook-utils";
 import { LoadState, PageNotice, type Notice } from "@/components/admin-portal/PageNotice";
 import { PageHeader } from "@/components/shared/layout/PageHeader";
 import { Badge, Button, Card, EmptyState, FilterBar, IconButton, SearchInput, Select, Table, Td, Th, Tr } from "@/components/shared/ui";
@@ -15,7 +15,7 @@ import { useCurrentAdmin } from "@/lib/admin-portal/session";
 import { fmtDateTime } from "@/lib/format";
 import { useAsync } from "@/lib/use-async";
 
-/** W20 — Integrations: webhooks (outgoing event subscriptions). Super Admin only. */
+/** Integrations: webhooks (outgoing event subscriptions). Super Admin only. */
 export default function WebhooksPage() {
   const admin = useCurrentAdmin();
   if (admin.role !== "SUPER_ADMIN") {
@@ -43,7 +43,7 @@ function Webhooks() {
     const q = query.trim().toLowerCase();
     return (
       (!q || `${w.url} ${w.events.join(" ")}`.toLowerCase().includes(q)) &&
-      (!status || (status === "ACTIVE" ? w.isActive : status === "PAUSED" ? !w.isActive : w.lastDelivery && !w.lastDelivery.success))
+      (!status || (status === "ACTIVE" ? w.isActive : status === "PAUSED" ? !w.isActive : w.failures > 0))
     );
   });
 
@@ -72,7 +72,7 @@ function Webhooks() {
               <option value="">All statuses</option>
               <option value="ACTIVE">Active</option>
               <option value="PAUSED">Paused</option>
-              <option value="FAILING">Last delivery failed</option>
+              <option value="FAILING">Has failed deliveries</option>
             </Select>
           </FilterBar>
           <Table>
@@ -121,18 +121,16 @@ function Webhooks() {
                     <Td className="whitespace-nowrap">
                       {w.lastDelivery ? (
                         <>
-                          <DeliveryResultBadge success={w.lastDelivery.success} httpStatus={w.lastDelivery.httpStatus} />
+                          <DeliveryResultBadge status={w.lastDelivery.status} />
                           <span className="mt-1 block text-[12px] text-muted">{fmtDateTime(w.lastDelivery.at)}</span>
                         </>
                       ) : (
                         <span className="text-subtle">Nothing sent yet</span>
                       )}
+                      {w.failures > 0 && <span className="mt-0.5 block text-[12px] font-medium text-danger">{w.failures} failed</span>}
                     </Td>
                     <Td className="text-right">
                       <span className="inline-flex items-center gap-0.5">
-                        <IconButton aria-label="Send test" title="Send test" onClick={() => actions.sendTest(w)} disabled={actions.testing === w.id} className="h-8 w-8">
-                          {actions.testing === w.id ? <LoaderCircle size={16} className="animate-spin" /> : <Send size={16} />}
-                        </IconButton>
                         <IconButton aria-label="Edit" title="Edit" onClick={() => actions.edit(w)} className="h-8 w-8">
                           <Pencil size={16} />
                         </IconButton>
@@ -144,8 +142,8 @@ function Webhooks() {
                         >
                           {w.isActive ? <Pause size={16} /> : <Play size={16} />}
                         </IconButton>
-                        <IconButton aria-label="Delete" title="Delete" onClick={() => actions.askDelete(w)} className="h-8 w-8 hover:text-danger">
-                          <Trash2 size={16} />
+                        <IconButton aria-label="Rotate secret" title="Rotate secret" onClick={() => actions.askRotate(w)} className="h-8 w-8">
+                          <KeyRound size={16} />
                         </IconButton>
                       </span>
                     </Td>
@@ -155,7 +153,7 @@ function Webhooks() {
             </tbody>
           </Table>
           <div className="px-4 py-3 text-[13px] text-muted">
-            {rows.length} of {list.length} webhooks · Failed deliveries are retried up to 5 times
+            {rows.length} of {list.length} webhooks · Each event is tried up to {MAX_DELIVERY_ATTEMPTS} times
           </div>
         </Card>
       )}

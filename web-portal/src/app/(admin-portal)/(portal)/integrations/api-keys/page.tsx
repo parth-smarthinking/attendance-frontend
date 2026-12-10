@@ -6,18 +6,18 @@ import { Ban, KeyRound, Plus, ShieldAlert } from "lucide-react";
 import { ApiKeyCreatedModal } from "@/components/admin-portal/integrations/ApiKeyCreatedModal";
 import { ApiKeyFormModal, type ApiKeyInput } from "@/components/admin-portal/integrations/ApiKeyFormModal";
 import { ApiKeyRevokeModal } from "@/components/admin-portal/integrations/ApiKeyRevokeModal";
-import { daysUntil, maskKey, scopeLabel } from "@/components/admin-portal/integrations/api-key-utils";
+import { maskKey, scopeLabel } from "@/components/admin-portal/integrations/api-key-utils";
 import { errorNotice, LoadState, PageNotice, type Notice } from "@/components/admin-portal/PageNotice";
 import { PageHeader } from "@/components/shared/layout/PageHeader";
 import { Badge, Button, Card, EmptyState, FilterBar, IconButton, SearchInput, Select, Table, Td, Th, Tr } from "@/components/shared/ui";
 import { ApiKeyStatusBadge } from "@/components/shared/ui/status";
 import { createApiKey, listApiKeys, revokeApiKey } from "@/lib/admin-portal/api-keys";
-import { getCurrentAdmin, useCurrentAdmin } from "@/lib/admin-portal/session";
+import { useCurrentAdmin } from "@/lib/admin-portal/session";
 import { fmtDateOfIso, fmtDateTime } from "@/lib/format";
 import type { ApiKey } from "@/lib/types";
 import { useAsync } from "@/lib/use-async";
 
-/** W19 — Integrations: API keys for payroll and HRMS systems. The full key is shown once. Super Admin only. */
+/** Integrations: API keys for payroll and HRMS systems. The full key is shown once. Super Admin only. */
 export default function ApiKeysPage() {
   const admin = useCurrentAdmin();
   if (admin.role !== "SUPER_ADMIN") {
@@ -50,25 +50,20 @@ function ApiKeys() {
   });
   const activeCount = list.filter((k) => k.status === "ACTIVE").length;
 
-  const by = () => {
-    const a = getCurrentAdmin();
-    return { id: a.id, name: a.name };
-  };
-
-  /** POST /api-keys. Errors are shown in the popup. */
+  /** POST /api-clients. Errors are shown in the popup. */
   const create = async (input: ApiKeyInput) => {
-    const res = await createApiKey(input, by());
+    const res = await createApiKey(input);
     setCreating(false);
     setCreated(res);
     reload();
   };
 
-  /** POST /api-keys/:id/revoke */
-  const revoke = async (reason: string) => {
+  /** PATCH /api-clients/:id { is_active: false } */
+  const revoke = async () => {
     if (!revoking) return;
     setBusy(true);
     try {
-      await revokeApiKey(revoking.id, reason, by());
+      await revokeApiKey(revoking.id);
       setNotice({ tone: "success", text: `API key "${revoking.name}" was revoked.` });
       reload();
     } catch (e) {
@@ -104,7 +99,6 @@ function ApiKeys() {
               <option value="">All statuses</option>
               <option value="ACTIVE">Active</option>
               <option value="REVOKED">Revoked</option>
-              <option value="EXPIRED">Expired</option>
             </Select>
           </FilterBar>
           <Table>
@@ -142,14 +136,10 @@ function ApiKeys() {
                         ))}
                       </span>
                     </Td>
-                    <Td className="whitespace-nowrap">
-                      <span className="block">{fmtDateOfIso(k.createdAt)}</span>
-                      <span className="block text-[12px] text-muted">by {k.createdBy ?? "–"}</span>
-                    </Td>
+                    <Td className="whitespace-nowrap">{fmtDateOfIso(k.createdAt)}</Td>
                     <Td className="whitespace-nowrap">{k.lastUsedAt ? fmtDateTime(k.lastUsedAt) : <span className="text-subtle">Never</span>}</Td>
                     <Td className="whitespace-nowrap">
                       <ApiKeyStatusBadge status={k.status} />
-                      <StatusNote k={k} />
                     </Td>
                     <Td className="text-right">
                       {k.status === "ACTIVE" ? (
@@ -175,26 +165,5 @@ function ApiKeys() {
       <ApiKeyCreatedModal created={created} onClose={() => setCreated(null)} />
       <ApiKeyRevokeModal apiKey={revoking} onClose={() => setRevoking(null)} onConfirm={revoke} busy={busy} />
     </>
-  );
-}
-
-/** Expiry for active keys, who revoked and why for revoked ones. */
-function StatusNote({ k }: { k: ApiKey }) {
-  if (k.status === "REVOKED") {
-    return (
-      <span className="mt-1 block max-w-[220px] whitespace-normal text-[12px] text-muted" title={k.revokeReason ?? undefined}>
-        {fmtDateOfIso(k.revokedAt)} by {k.revokedBy ?? "–"}
-        {k.revokeReason && <span className="block truncate">“{k.revokeReason}”</span>}
-      </span>
-    );
-  }
-  if (!k.expiresAt) return k.status === "ACTIVE" ? <span className="mt-1 block text-[12px] text-muted">No expiry</span> : null;
-  const days = daysUntil(k.expiresAt);
-  const soon = k.status === "ACTIVE" && days <= 30;
-  return (
-    <span className={`mt-1 block text-[12px] ${soon ? "font-medium text-[#a86a10]" : "text-muted"}`}>
-      {k.status === "EXPIRED" ? "Expired" : "Expires"} {fmtDateOfIso(k.expiresAt)}
-      {soon && ` · in ${days} day${days === 1 ? "" : "s"}`}
-    </span>
   );
 }

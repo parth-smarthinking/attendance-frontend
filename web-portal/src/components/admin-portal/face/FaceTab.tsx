@@ -1,24 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { RefreshCw, RotateCcw, ScanFace, TriangleAlert } from "lucide-react";
+import { RefreshCw, RotateCcw, ScanFace, ShieldCheck } from "lucide-react";
 
 import { errorNotice, LoadState, type Notice } from "@/components/admin-portal/PageNotice";
 import { Button, Card, CardHeader, KeyValue } from "@/components/shared/ui";
 import { FaceStatusBadge } from "@/components/shared/ui/status";
-import { enrolFace, FACE_POSES, getFaceProfile, reenrolFace, resetFace } from "@/lib/admin-portal/face";
+import { enrolFace, enrollerName, getFaceProfile, resetFace } from "@/lib/admin-portal/face";
 import { getCurrentAdmin } from "@/lib/admin-portal/session";
 import { fmtDateTime } from "@/lib/format";
 import type { FacePose, FaceProfile } from "@/lib/types";
 import { useAsync } from "@/lib/use-async";
 
 import { FaceEnrolModal, type FaceEnrolMode } from "./FaceEnrolModal";
-import { FacePhotoTile } from "./FacePhotoTile";
 import { FaceResetModal } from "./FaceResetModal";
 
 type Person = { id: string; fullName: string; employeeCode: string };
 
-/** W18 — Face tab on the user detail page (Admin, Super Admin): status, enrol 3 photos, re-enrol, reset. */
+/** Face tab on the user detail page (Admin, Super Admin): status, enrol 3 photos, re-enrol, reset. */
 export function FaceTab({ user, onNotice }: { user: Person; onNotice: (n: Notice) => void }) {
   const { data, error, loading, reload } = useAsync(() => getFaceProfile(user.id), [user.id]);
   const [fresh, setFresh] = useState<FaceProfile | null>(null);
@@ -27,18 +26,23 @@ export function FaceTab({ user, onNotice }: { user: Person; onNotice: (n: Notice
   const [busy, setBusy] = useState(false);
 
   const face = fresh?.userId === user.id ? fresh : data;
+  const enrolledById = face?.enrolledById ?? null;
+  const me = getCurrentAdmin();
+  const by = useAsync(
+    () => (!enrolledById ? Promise.resolve(null) : enrolledById === me.id ? Promise.resolve("You") : enrollerName(enrolledById)),
+    [enrolledById, me.id],
+  );
+
   if (!face) return <LoadState loading={loading} error={error} onRetry={reload} label="the face profile" />;
 
   const enrolled = face.status !== "NOT_ENROLLED";
-  const photoOf = (pose: FacePose) => face.photos.find((p) => p.pose === pose);
 
-  const saveEnrol = async (photos: Record<FacePose, string>, reason: string) => {
-    const admin = getCurrentAdmin();
-    const by = { id: admin.id, name: admin.name };
+  /** Errors (no face, two faces, liveness…) are shown in the popup. */
+  const saveEnrol = async (photos: Record<FacePose, string>) => {
     const reenrol = enrol === "reenrol";
-    setFresh(reenrol ? await reenrolFace(user.id, photos, reason, by) : await enrolFace(user.id, photos, by));
+    setFresh(await enrolFace(user.id, photos));
     setEnrol(null);
-    onNotice({ tone: "success", text: reenrol ? `${user.fullName}'s face photos were replaced.` : `${user.fullName} is now enrolled.` });
+    onNotice({ tone: "success", text: reenrol ? `${user.fullName}'s face was enrolled again.` : `${user.fullName} is now enrolled.` });
   };
 
   const doReset = async (reason: string) => {
@@ -59,7 +63,7 @@ export function FaceTab({ user, onNotice }: { user: Person; onNotice: (n: Notice
       <Card>
         <CardHeader
           title="Face profile"
-          subtitle="The selfie taken at check-in is compared with these 3 photos"
+          subtitle="The selfie taken at check-in is compared with this employee's enrolled face"
           actions={
             enrolled ? (
               <>
@@ -78,45 +82,38 @@ export function FaceTab({ user, onNotice }: { user: Person; onNotice: (n: Notice
           }
         />
 
-        <div className="px-5 py-5">
-          {face.status === "NEEDS_REENROLMENT" && (
-            <p className="mb-5 flex items-start gap-2 rounded-[var(--radius-control)] bg-warning-soft px-3 py-2.5 text-[13px] text-[#a86a10]">
-              <TriangleAlert size={16} className="mt-0.5 shrink-0" />
-              <span>
-                <b>{face.attentionReason ?? "New photos are needed"}.</b> Re-enrol to take new photos.
-              </span>
-            </p>
-          )}
+        <div className="grid gap-6 px-5 py-5 md:grid-cols-[minmax(240px,340px)_1fr]">
+          <div className="h-fit rounded-[var(--radius-control)] border border-line px-4 py-1">
+            <KeyValue label="Status" value={<FaceStatusBadge status={face.status} />} />
+            {enrolled ? (
+              <>
+                <KeyValue label="Enrolled on" value={fmtDateTime(face.enrolledAt)} />
+                <KeyValue label="Enrolled by" value={by.loading ? "…" : (by.data ?? "–")} />
+              </>
+            ) : (
+              face.wasReset && <KeyValue label="Reset on" value={fmtDateTime(face.updatedAt)} />
+            )}
+          </div>
 
-          <div className="grid gap-6 md:grid-cols-[minmax(240px,320px)_1fr]">
-            <div className="h-fit rounded-[var(--radius-control)] border border-line px-4 py-1">
-              <KeyValue label="Status" value={<FaceStatusBadge status={face.status} />} />
-              <KeyValue label={face.reenrolReason ? "Re-enrolled on" : "Enrolled on"} value={enrolled ? fmtDateTime(face.enrolledAt) : "–"} />
-              <KeyValue label={face.reenrolReason ? "Re-enrolled by" : "Enrolled by"} value={face.enrolledBy ?? "–"} />
-              {face.reenrolReason && <KeyValue label="Reason" value={<span className="font-normal">{face.reenrolReason}</span>} />}
-            </div>
-
-            <div>
-              <div className="grid max-w-[600px] grid-cols-3 gap-4">
-                {FACE_POSES.map((pose) => {
-                  const photo = photoOf(pose);
-                  return (
-                    <FacePhotoTile
-                      key={pose}
-                      pose={pose}
-                      name={user.fullName}
-                      url={photo ? photo.url : undefined}
-                      className={!photo ? "border-dashed" : undefined}
-                    />
-                  );
-                })}
-              </div>
-              {!enrolled && (
-                <p className="mt-4 text-[13px] text-muted">
-                  Not enrolled yet. Enrol 3 photos so check-in selfies can be matched to {user.fullName}.
-                </p>
+          <div className="flex items-start gap-3 rounded-[var(--radius-control)] bg-porcelain px-4 py-3.5 text-[13px] leading-5 text-muted">
+            <span className={enrolled ? "mt-0.5 text-success" : "mt-0.5 text-subtle"}>
+              {enrolled ? <ShieldCheck size={18} /> : <ScanFace size={18} />}
+            </span>
+            <span>
+              {enrolled ? (
+                <>
+                  <b className="text-ink">{user.fullName} is enrolled.</b> Check-in selfies are matched against the enrolled face. For privacy, the 3
+                  photos used to enrol are not kept: only an encrypted face signature is stored. Use <b className="text-ink">Re-enrol</b> after a big change
+                  in appearance.
+                </>
+              ) : (
+                <>
+                  <b className="text-ink">{face.wasReset ? "The face profile was reset." : "Not enrolled yet."}</b> Enrol 3 photos (front, slight left, slight
+                  right) so check-in selfies can be matched to {user.fullName}. The photos are checked and then discarded; only an encrypted face signature is
+                  kept.
+                </>
               )}
-            </div>
+            </span>
           </div>
         </div>
       </Card>
