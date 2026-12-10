@@ -40,6 +40,7 @@ Pages still read `lib/mock-data.ts`. To connect a page, call the endpoint and ma
 | W21 Regularizations | `GET /regularizations`\*, `POST /regularizations/:id/approve`\*, `POST /regularizations/:id/reject`\* (payloads in `regularizations.ts`; dummy data in `lib/admin-portal/regularizations.ts`) |
 | W18 Face enrolment (Phase 3, Face tab on user detail) | `GET /users/:id/face`\*, `POST /users/:id/face/enrol`\*, `POST /users/:id/face/re-enrol`\*, `POST /users/:id/face/reset`\* (payloads in `face.ts`; dummy data in `lib/admin-portal/face.ts`) |
 | W19 Integrations: API keys (Phase 3) | `GET /api-keys`\*, `POST /api-keys`\*, `POST /api-keys/:id/revoke`\* (payloads in `api-keys.ts`; dummy data in `lib/admin-portal/api-keys.ts`) |
+| W20 Integrations: Webhooks + delivery log (Phase 3) | `GET /webhooks`\*, `GET /webhooks/:id`\*, `POST /webhooks`\*, `PATCH /webhooks/:id`\*, `DELETE /webhooks/:id`\*, `POST /webhooks/:id/rotate-secret`\*, `POST /webhooks/:id/test`\*, `GET /webhooks/:id/deliveries`\* (payloads in `webhooks.ts`; dummy data in `lib/admin-portal/webhooks.ts`) |
 | **Employee pages (`/me`, payloads in `me.ts`)** | |
 | M2/M3 Employee login | `POST /auth/otp/send`, `POST /auth/otp/verify` (device `platform: "WEB"`) |
 | M4 Device pending | `GET /me/today` (`device_status`) |

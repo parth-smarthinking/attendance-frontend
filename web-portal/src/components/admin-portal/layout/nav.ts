@@ -19,6 +19,7 @@ import {
   Timer,
   Users,
   WalletCards,
+  Webhook,
   type LucideIcon,
 } from "lucide-react";
 
@@ -78,6 +79,9 @@ export const NAV: { section: string; items: NavItem[] }[] = [
   },
   {
     section: "Integrations",
-    items: [{ href: "/integrations/api-keys", label: "API Keys", icon: KeyRound, roles: ["SUPER_ADMIN"] }],
+    items: [
+      { href: "/integrations/api-keys", label: "API Keys", icon: KeyRound, roles: ["SUPER_ADMIN"] },
+      { href: "/integrations/webhooks", label: "Webhooks", icon: Webhook, roles: ["SUPER_ADMIN"] },
+    ],
   },
 ];

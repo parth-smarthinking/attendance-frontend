@@ -26,6 +26,8 @@ import type {
   Shift,
   Site,
   User,
+  Webhook,
+  WebhookDelivery,
 } from "@/lib/types";
 import type { AlertDto } from "./alerts";
 import type { AttendanceDayDto, AttendanceEditRequest } from "./attendance";
@@ -39,6 +41,7 @@ import type { LeaveAdjustmentDto, LeaveBalanceDto, LeaveRequestDto } from "./lea
 import type { RegularizationDto } from "./regularizations";
 import type { FaceProfileDto } from "./face";
 import type { ApiKeyDto } from "./api-keys";
+import type { WebhookDeliveryDto, WebhookDto, WebhookRequest } from "./webhooks";
 import type { LiveMapEntryDto } from "./live-map";
 import type { OvertimeRequestDto } from "./overtime";
 import type { PunchDto } from "./punches";
@@ -454,4 +457,37 @@ export const fromApiKey = (k: ApiKeyDto): ApiKey => ({
   revokedAt: k.revoked_at,
   revokedBy: k.revoked_by?.full_name ?? null,
   revokeReason: k.revoke_reason,
+});
+
+export const fromWebhook = (w: WebhookDto): Webhook => ({
+  id: w.id,
+  url: w.url,
+  events: w.events,
+  isActive: w.is_active,
+  secretPrefix: w.secret_prefix,
+  createdAt: w.created_at,
+  createdBy: w.created_by?.full_name ?? null,
+  lastDelivery: w.last_delivery && { at: w.last_delivery.at, success: w.last_delivery.success, httpStatus: w.last_delivery.http_status },
+});
+
+export const toWebhookRequest = (w: Pick<Webhook, "url" | "events" | "isActive">): WebhookRequest => ({
+  url: w.url.trim(),
+  events: w.events,
+  is_active: w.isActive,
+});
+
+export const fromWebhookDelivery = (d: WebhookDeliveryDto): WebhookDelivery => ({
+  id: d.id,
+  webhookId: d.webhook_id,
+  event: d.event,
+  eventId: d.event_id,
+  at: d.created_at,
+  success: d.success,
+  httpStatus: d.http_status,
+  error: d.error,
+  durationMs: d.duration_ms,
+  attempts: d.attempts,
+  requestHeaders: d.request_headers,
+  requestBody: d.request_body,
+  responseBody: d.response_body,
 });
