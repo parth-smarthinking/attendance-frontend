@@ -174,7 +174,7 @@ export default function CompaniesPage() {
                   <Tr key={c.id}>
                     <Td className="font-semibold text-ink">{c.code}</Td>
                     <Td className="text-ink">{c.name}</Td>
-                    <Td className="text-right tabular-nums">{c.people.toLocaleString("en-IN")}</Td>
+                    <Td className="text-right tabular-nums">{c.people === null ? "–" : c.people.toLocaleString("en-IN")}</Td>
                     <Td>{c.isDefault ? <Badge tone="navy">Default</Badge> : <span className="text-subtle">–</span>}</Td>
                     <Td>
                       <ActiveBadge active={c.isActive} />

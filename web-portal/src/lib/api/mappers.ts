@@ -16,6 +16,7 @@ import type {
   Device,
   FaceProfile,
   Holiday,
+  HrmsRowResult,
   HrmsSyncRun,
   LeaveAdjustment,
   LeaveBalance,
@@ -466,39 +467,44 @@ export const fromFaceProfile = (f: FaceProfileDto, userId: string): FaceProfile 
   modelVersion: f.model_version,
 });
 
-export const fromHrmsSyncRun = (r: HrmsSyncRunDto): HrmsSyncRun => ({
-  id: r.id,
-  source: r.source,
-  fileName: r.file_name,
-  status: r.status,
-  startedAt: r.started_at,
-  finishedAt: r.finished_at,
-  startedBy: r.started_by?.full_name ?? null,
-  counts: {
-    totalRows: r.counts.total_rows,
-    created: r.counts.created,
-    updated: r.counts.updated,
-    deactivated: r.counts.deactivated,
-    reactivated: r.counts.reactivated,
-    unchanged: r.counts.unchanged,
-    errors: r.counts.errors,
-  },
-  error: r.error,
-  rows: (r.rows ?? []).map((x) => ({ row: x.row, employeeCode: x.employee_code, result: x.result, message: x.message })),
-});
+/** startedBy is filled by the caller when it knows the name (the run only carries actor_id). */
+export const fromHrmsSyncRun = (r: HrmsSyncRunDto, startedBy: string | null = null): HrmsSyncRun => {
+  const changed = r.created + r.updated + r.deactivated + r.reactivated + r.errors;
+  return {
+    id: r.id,
+    source: r.source,
+    fileName: r.file_name,
+    status: r.status,
+    startedAt: r.started_at,
+    finishedAt: r.finished_at,
+    startedBy,
+    actorId: r.actor_id,
+    counts: {
+      totalRows: r.total_rows,
+      created: r.created,
+      updated: r.updated,
+      deactivated: r.deactivated,
+      reactivated: r.reactivated,
+      // The server doesn't count these; they are the rows left over.
+      unchanged: Math.max(0, r.total_rows - changed),
+      errors: r.errors,
+    },
+    error: r.error_message,
+    rows: (r.results ?? []).map((x) => ({ row: x.row, employeeCode: x.employee_code, result: x.result.toUpperCase() as HrmsRowResult, message: x.message })),
+  };
+};
 
 export const fromAnalyticsOverview = (a: AnalyticsOverviewDto): AnalyticsOverview => ({
   from: a.from,
   to: a.to,
-  scope: a.scope,
   totals: {
-    employees: a.totals.employees,
-    attendancePct: a.totals.attendance_pct,
-    latePct: a.totals.late_pct,
-    lateCount: a.totals.late_count,
-    blockedAttempts: a.totals.blocked_attempts,
+    employees: a.summary.employees,
+    attendancePct: a.summary.attendance_pct,
+    latePct: a.summary.late_pct,
+    lateCount: a.summary.late_count,
+    blockedAttempts: a.summary.blocked_attempts,
   },
-  months: a.months.map((m) => ({
+  months: a.monthly.map((m) => ({
     month: m.month,
     attendancePct: m.attendance_pct,
     latePct: m.late_pct,
@@ -507,7 +513,7 @@ export const fromAnalyticsOverview = (a: AnalyticsOverviewDto): AnalyticsOvervie
   })),
   departments: a.departments.map((d) => ({
     departmentId: d.department_id,
-    departmentName: d.department_name,
+    departmentName: d.department,
     employees: d.employees,
     attendancePct: d.attendance_pct,
     latePct: d.late_pct,
@@ -522,7 +528,7 @@ export const fromCompany = (c: CompanyDto): Company => ({
   name: c.name,
   isDefault: c.is_default,
   isActive: c.is_active,
-  people: c.people_count,
+  people: c.people ?? null,
   createdAt: c.created_at,
 });
 

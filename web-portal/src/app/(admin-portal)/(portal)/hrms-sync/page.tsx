@@ -7,8 +7,7 @@ import { PageHeader } from "@/components/shared/layout/PageHeader";
 import { Button, Card, CardHeader, IconButton } from "@/components/shared/ui";
 import { LoadState } from "@/components/admin-portal/PageNotice";
 import { RunBanner, RunCounts, RunRowsTable, RunsTable, SuperAdminOnly } from "@/components/admin-portal/hrms-sync/HrmsSyncParts";
-import { downloadText } from "@/components/admin-portal/users/importCsv";
-import { getHrmsTemplate, HRMS_MAX_BYTES, listHrmsSyncRuns, uploadHrmsSyncFile } from "@/lib/admin-portal/hrms-sync";
+import { downloadHrmsTemplate, HRMS_MAX_BYTES, listHrmsSyncRuns, uploadHrmsSyncFile } from "@/lib/admin-portal/hrms-sync";
 import { useCurrentAdmin } from "@/lib/admin-portal/session";
 import { errorMessage } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
@@ -37,7 +36,7 @@ export default function HrmsSyncPage() {
     if (file.size > HRMS_MAX_BYTES) return setUploadError("The file is larger than 5 MB. Split it into smaller files.");
     setUploading(file.name);
     try {
-      setResult(await uploadHrmsSyncFile(file, { id: admin.id, name: admin.name }));
+      setResult(await uploadHrmsSyncFile(file, { name: admin.name }));
       reload();
     } catch (e) {
       setUploadError(errorMessage(e, "The file couldn't be synced. Try again."));
@@ -52,7 +51,13 @@ export default function HrmsSyncPage() {
     void onFile(e.dataTransfer.files[0]);
   };
 
-  const downloadTemplate = async () => downloadText("hrms_sync_template.csv", await getHrmsTemplate());
+  const downloadTemplate = async () => {
+    try {
+      await downloadHrmsTemplate();
+    } catch (e) {
+      setUploadError(errorMessage(e, "The template couldn't be downloaded. Try again."));
+    }
+  };
 
   const header = (
     <PageHeader

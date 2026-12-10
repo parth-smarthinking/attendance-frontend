@@ -15,9 +15,9 @@ const EMPTY = { code: "", name: "", employee_code: "", full_name: "", phone: "+9
 
 function check(v: typeof EMPTY): Errors {
   const e: Errors = {};
-  if (!/^[A-Z0-9]{2,10}$/.test(v.code.trim().toUpperCase())) e.code = "2 to 10 letters or digits, e.g. WTL.";
+  if (!/^[A-Za-z0-9_-]{2,20}$/.test(v.code.trim())) e.code = "2 to 20 letters, digits, - or _, e.g. WTL.";
   if (v.name.trim().length < 2) e.name = "Enter the company name.";
-  if (!v.employee_code.trim()) e.employee_code = "Enter an employee code.";
+  if (!/^[A-Za-z0-9_-]{1,30}$/.test(v.employee_code.trim())) e.employee_code = "Letters, digits, - or _ (at most 30).";
   if (v.full_name.trim().length < 2) e.full_name = "Enter the full name.";
   if (!/^\+91\d{10}$/.test(v.phone.trim())) e.phone = "Use +91 followed by 10 digits.";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim())) e.email = "Enter a valid email.";
@@ -77,10 +77,10 @@ export function CreateCompanyModal({ open, onClose, onSave }: { open: boolean; o
       <form id="create-company" onSubmit={submit} noValidate className="space-y-5">
         <div className="grid gap-4 sm:grid-cols-[160px_1fr]">
           <Field label="Code" required error={errors.code} hint="Short and unique, e.g. WTL">
-            <Input value={v.code} onChange={(e) => set("code", e.target.value.toUpperCase())} maxLength={10} autoFocus />
+            <Input value={v.code} onChange={(e) => set("code", e.target.value.toUpperCase())} maxLength={20} autoFocus />
           </Field>
           <Field label="Name" required error={errors.name}>
-            <Input value={v.name} onChange={(e) => set("name", e.target.value)} maxLength={100} />
+            <Input value={v.name} onChange={(e) => set("name", e.target.value)} maxLength={120} />
           </Field>
         </div>
 
@@ -88,10 +88,10 @@ export function CreateCompanyModal({ open, onClose, onSave }: { open: boolean; o
           <p className="mb-3 text-[13px] font-semibold uppercase tracking-wide text-muted">First Super Admin</p>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Emp code" required error={errors.employee_code}>
-              <Input value={v.employee_code} onChange={(e) => set("employee_code", e.target.value)} maxLength={20} />
+              <Input value={v.employee_code} onChange={(e) => set("employee_code", e.target.value)} maxLength={30} />
             </Field>
             <Field label="Full name" required error={errors.full_name}>
-              <Input value={v.full_name} onChange={(e) => set("full_name", e.target.value)} maxLength={100} />
+              <Input value={v.full_name} onChange={(e) => set("full_name", e.target.value)} maxLength={120} />
             </Field>
             <Field label="Phone" required error={errors.phone} hint="+91XXXXXXXXXX">
               <Input value={v.phone} onChange={(e) => set("phone", e.target.value.replace(/[^\d+]/g, ""))} maxLength={13} inputMode="tel" />
@@ -160,7 +160,7 @@ export function RenameCompanyModal({ company, onClose, onSave }: { company: Comp
               setName(e.target.value);
               setError(null);
             }}
-            maxLength={100}
+            maxLength={120}
             autoFocus
           />
         </Field>
@@ -191,7 +191,7 @@ export function CompanyStatusModal({ company, busy, onClose, onConfirm }: { comp
     >
       <p className="text-[13.5px] leading-6 text-muted">
         {deactivate
-          ? `The ${company?.people ?? 0} people in this company lose access to the app and portal. Their data is kept, and you can activate the company again at any time.`
+          ? `${company?.people != null ? `The ${company.people}` : "The"} people in this company lose access to the app and portal. Their data is kept, and you can activate the company again at any time.`
           : "People in this company can sign in and punch again."}
       </p>
     </Modal>
