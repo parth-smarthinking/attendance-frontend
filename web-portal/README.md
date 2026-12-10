@@ -5,7 +5,7 @@ Web app for the Geo-Fenced Attendance Platform. One Next.js app on one port (300
 - **Admin portal** (BRD 8.2): Super Admin, Admin (HR) and Managers.
 - **User portal** (BRD 8.1 as web pages): employees check in and out with a selfie and see their attendance.
 
-`/login` lets people pick Admin / HR or Employee. The mobile app is in the repo root.
+`/login` lets people pick Admin / HR or Employee. The mobile app is in `../mobile`.
 
 **Stack:** Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS v4 · Leaflet + OpenStreetMap · Recharts · lucide-react
 
