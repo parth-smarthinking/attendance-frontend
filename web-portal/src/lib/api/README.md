@@ -7,7 +7,7 @@ The wire format is snake_case JSON under `/api/v1`.
 - `endpoints.ts` maps every call to its method, path and payload types, so a fetch helper can infer them.
 - `mappers.ts` converts API objects to the UI types in `lib/types.ts`, and form data to request bodies.
 
-Pages still read `lib/mock-data.ts`. To connect a page, call the endpoint and map the result with `from…`.
+Admin pages call these through `lib/admin-portal/api.ts`, which maps each result with a `from…` mapper.
 
 ## Pages and their endpoints
 
@@ -33,7 +33,7 @@ Pages still read `lib/mock-data.ts`. To connect a page, call the endpoint and ma
 | Audit log | `GET /audit-logs` |
 | Overtime requests (Phase 2) | `GET /overtime-requests`, `POST /overtime-requests/:id/approve`, `POST /overtime-requests/:id/reject` |
 | Alerts (Phase 2) | `GET /alerts`, `POST /alerts/:id/acknowledge`, `POST /alerts/:id/close` |
-| Live map (Phase 2) | `GET /live-map?site_id=&department_id=`, Socket.IO `/live` `ping.received` |
+| Live map (Phase 2) | `GET /live-map?site_id=&department_id=` (refreshed every 60 s; Socket.IO `/live` is not used yet) |
 | **Employee pages (`/me`, payloads in `me.ts`)** | |
 | M2/M3 Employee login | `POST /auth/otp/send`, `POST /auth/otp/verify` (device `platform: "WEB"`) |
 | M4 Device pending | `GET /me/today` (`device_status`) |

@@ -211,12 +211,18 @@ export interface OvertimeRequest {
   id: string;
   attendanceDayId: string;
   userId: string;
+  userName: string;
+  employeeCode: string;
   date: string;
-  shiftId: string;
+  /** Only the name comes with the request; times come from the shifts list. */
+  shiftName: string | null;
   workedMinutes: number;
   overtimeMinutes: number;
+  /** Minutes counted on the attendance day after the decision. */
+  approvedOvertimeMinutes: number | null;
   status: RequestStatus;
   approverId: string | null;
+  approverName: string | null;
   approverRemark: string | null;
   requestedAt: string;
   decidedAt: string | null;
@@ -240,40 +246,43 @@ export interface Alert {
   type: AlertType;
   severity: AlertSeverity;
   userId: string;
+  userName: string;
+  employeeCode: string;
   siteId: string | null;
+  siteName: string | null;
   message: string;
-  /** Related ids and coordinates (BRD `data` jsonb). */
+  /** Related ids (BRD `data` jsonb), e.g. attendance_day_id, device_id. */
   data: Record<string, unknown>;
-  /** Position from `data`, when one was captured. */
-  location: LatLng | null;
   status: AlertStatus;
   createdAt: string;
   acknowledgedBy: string | null;
+  acknowledgedByName: string | null;
   acknowledgedAt: string | null;
-  /** Remark given when acknowledging (BRD `remark`). */
-  remark: string | null;
-  /** Assumed: the BRD table has no close columns, but close takes a remark (ALT-03). */
-  closedBy: string | null;
   closedAt: string | null;
-  closeRemark: string | null;
+  /** Latest remark: given on acknowledge, replaced on close. */
+  remark: string | null;
 }
 
 /** Live map entry (BRD MAP-01): latest known position of a checked-in user, from the last ping or punch. */
 export interface LivePosition {
   userId: string;
+  userName: string;
+  employeeCode: string;
   attendanceDayId: string;
   status: AttendanceStatus;
   /** Site the user checked in at. */
-  siteId: string;
-  /** Site whose fence contains the position, or null when outside every fence. */
+  siteId: string | null;
+  /** Site whose fence contains the position. */
   insideSiteId: string | null;
-  /** Distance to the check-in site's centre, in metres. */
-  distanceM: number;
-  position: LatLng;
+  /** Inside the check-in site; null when there is no position. */
+  inside: boolean | null;
+  /** No position, or the position is older than 30 minutes (worked out by the server). */
+  stale: boolean;
+  position: LatLng | null;
+  positionAt: string | null;
   accuracyM: number | null;
   lastSeenAt: string;
   batteryPct: number | null;
-  /** False when the latest ping reported location services OFF (position is the last known one). */
-  locationEnabled: boolean;
-  source: "PING" | "PUNCH";
+  /** From the latest ping; null when only the punch is known. */
+  locationEnabled: boolean | null;
 }

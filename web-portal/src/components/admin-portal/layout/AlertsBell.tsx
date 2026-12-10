@@ -5,15 +5,37 @@ import { useEffect, useRef, useState } from "react";
 import { Bell, ChevronRight } from "lucide-react";
 
 import { ALERT_TYPE_LABEL, SEVERITY_META } from "@/components/shared/ui/status";
-import { useAlerts } from "@/lib/alerts-store";
+import { openAlertsSummary } from "@/lib/admin-portal/api";
+import { adminSessionStore } from "@/lib/admin-portal/session";
+import { useAlertsVersion } from "@/lib/alerts-store";
 import { fmtDateTime } from "@/lib/format";
-import { userById } from "@/lib/mock-data";
+import { useAsync } from "@/lib/use-async";
 
-/** Top-bar bell (BRD ALT-02): open-alert count and the latest open alerts. */
+const REFRESH_MS = 60_000;
+
+/** Top-bar bell (BRD ALT-02): open-alert count and the latest open alerts, refreshed every minute. */
 export function AlertsBell() {
-  const alerts = useAlerts();
+  const signedIn = !!adminSessionStore.use();
+  const version = useAlertsVersion();
+  const [tick, setTick] = useState(0);
+  const { data } = useAsync(
+    () => (signedIn ? openAlertsSummary(6) : Promise.resolve({ total: 0, latest: [] })),
+    [signedIn, version, tick],
+  );
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!signedIn) return;
+    const id = setInterval(() => setTick((t) => t + 1), REFRESH_MS);
+    return () => clearInterval(id);
+  }, [signedIn]);
+
+  // Opening the list fetches the latest alerts.
+  const toggle = () => {
+    if (!open) setTick((t) => t + 1);
+    setOpen(!open);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -29,9 +51,8 @@ export function AlertsBell() {
     };
   }, [open]);
 
-  const openAlerts = alerts.filter((a) => a.status === "OPEN").sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
-  const latest = openAlerts.slice(0, 6);
-  const count = openAlerts.length;
+  const latest = data?.latest ?? [];
+  const count = data?.total ?? 0;
 
   return (
     <div ref={ref} className="relative">
@@ -39,7 +60,7 @@ export function AlertsBell() {
         type="button"
         aria-label={count ? `Alerts, ${count} open` : "Alerts"}
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={toggle}
         className="relative flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-porcelain"
       >
         <Bell size={19} />
@@ -59,7 +80,6 @@ export function AlertsBell() {
           {latest.length ? (
             <ul className="max-h-[380px] divide-y divide-line overflow-y-auto">
               {latest.map((a) => {
-                const u = userById(a.userId);
                 return (
                   <li key={a.id}>
                     <Link href={`/alerts?alert=${a.id}`} onClick={() => setOpen(false)} className="flex gap-3 px-4 py-3 hover:bg-porcelain">
@@ -70,7 +90,7 @@ export function AlertsBell() {
                           <span className="shrink-0 text-[11.5px] text-subtle">{fmtDateTime(a.createdAt)}</span>
                         </span>
                         <span className="block truncate text-[12.5px] text-muted">
-                          {u?.fullName} · {a.message}
+                          {a.userName} · {a.message}
                         </span>
                       </span>
                     </Link>
