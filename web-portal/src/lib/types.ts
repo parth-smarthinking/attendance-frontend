@@ -406,44 +406,6 @@ export interface FaceProfile {
   modelVersion: string | null;
 }
 
-/* ---------- HRMS sync (Phase 3, W21) ---------- */
-
-/** Where the file came from: uploaded on this screen, pushed by the HR system, or the nightly inbox pickup. */
-export type HrmsSyncSource = "UPLOAD" | "API" | "INBOX";
-export type HrmsSyncStatus = "COMPLETED" | "FAILED";
-export type HrmsRowResult = "CREATED" | "UPDATED" | "DEACTIVATED" | "REACTIVATED" | "UNCHANGED" | "ERROR";
-
-export interface HrmsSyncCounts {
-  totalRows: number;
-  created: number;
-  updated: number;
-  deactivated: number;
-  reactivated: number;
-  unchanged: number;
-  errors: number;
-}
-
-export interface HrmsSyncRow {
-  row: number;
-  employeeCode: string;
-  result: HrmsRowResult;
-  message: string | null;
-}
-
-export interface HrmsSyncRun {
-  id: string;
-  source: HrmsSyncSource;
-  fileName: string;
-  status: HrmsSyncStatus;
-  startedAt: string;
-  finishedAt: string | null;
-  startedBy: string | null;
-  counts: HrmsSyncCounts;
-  error: string | null;
-  /** Empty in the run list; filled on the detail page and after an upload. */
-  rows: HrmsSyncRow[];
-}
-
 /* ---------- Analytics (Phase 3, W22) ---------- */
 
 export interface AnalyticsTotals {
@@ -493,53 +455,4 @@ export interface Company {
   isActive: boolean;
   people: number;
   createdAt: string;
-}
-
-/* ---------- Integrations: API keys (Phase 3) ---------- */
-
-/** What an outside system may do with the key. */
-export type ApiKeyScope = "payroll:read" | "hrms:write";
-export type ApiKeyStatus = "ACTIVE" | "REVOKED";
-
-export interface ApiKey {
-  id: string;
-  name: string;
-  /** The start of the key, e.g. "wt_live_3f9a". The full key is only shown once, when created. */
-  prefix: string;
-  scopes: ApiKeyScope[];
-  status: ApiKeyStatus;
-  createdAt: string;
-  lastUsedAt: string | null;
-}
-
-/* ---------- Integrations: webhooks (Phase 3) ---------- */
-
-/** Events a webhook can subscribe to (BRD 10.3 INT-02). */
-export type WebhookEvent = "punch.created" | "leave.approved" | "alert.created";
-/** DELIVERED = a 2xx answer; FAILED = all 4 attempts failed; PENDING = still being tried. */
-export type WebhookDeliveryStatus = "DELIVERED" | "FAILED" | "PENDING";
-
-export interface Webhook {
-  id: string;
-  url: string;
-  events: WebhookEvent[];
-  isActive: boolean;
-  createdAt: string;
-  lastDelivery: { at: string; status: WebhookDeliveryStatus } | null;
-  failures: number;
-  pending: number;
-}
-
-/** One event sent (with its retries) to a webhook. */
-export interface WebhookDelivery {
-  id: string;
-  event: WebhookEvent;
-  status: WebhookDeliveryStatus;
-  attempts: number;
-  /** HTTP status of the last attempt; null = no answer. */
-  httpStatus: number | null;
-  error: string | null;
-  deliveredAt: string | null;
-  createdAt: string;
-  payload: unknown;
 }
