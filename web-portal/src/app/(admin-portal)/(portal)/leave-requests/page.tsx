@@ -13,13 +13,12 @@ import { LeaveStatusBadge } from "@/components/shared/ui/status";
 import {
   coversDay,
   decideLeaveRequest,
-  LEAVE_TODAY,
+  leaveToday,
   listLeaveRequests,
   loadLeaveFilters,
   type LeaveRequestRow,
 } from "@/lib/admin-portal/leave-requests";
-import { getCurrentAdmin } from "@/lib/admin-portal/session";
-import { fmtDate, fmtDateTime } from "@/lib/format";
+import { businessToday, fmtDate, fmtDateTime } from "@/lib/format";
 import type { LeaveRequestStatus } from "@/lib/types";
 import { useAsync } from "@/lib/use-async";
 
@@ -31,11 +30,14 @@ async function loadLeaveRequests() {
 type Tab = Exclude<LeaveRequestStatus, "CANCELLED"> | "ALL";
 type SortKey = "applied" | "employee" | "from" | "days";
 
-const MONTH = LEAVE_TODAY.slice(0, 7);
+/** Business month (YYYY-MM, IST) of a timestamp. */
+const monthOf = (iso: string | null) => (iso ? businessToday(new Date(iso)).slice(0, 7) : "");
 
 /** W18 — Leave requests queue (default tab PENDING). Approve / reject with a remark. */
 export default function LeaveRequestsPage() {
   const { data, error, loading, reload } = useAsync(loadLeaveRequests, []);
+  const today = leaveToday();
+  const month = today.slice(0, 7);
   const list = useMemo(() => data?.requests ?? [], [data]);
   const [tab, setTab] = useState<Tab>("PENDING");
   const [query, setQuery] = useState("");
@@ -94,9 +96,9 @@ export default function LeaveRequestsPage() {
 
   const kpi = {
     pending: list.filter((r) => r.status === "PENDING").length,
-    onLeaveToday: list.filter((r) => r.status === "APPROVED" && coversDay(r, LEAVE_TODAY)).length,
-    approved: list.filter((r) => r.status === "APPROVED" && r.decidedAt?.startsWith(MONTH)).length,
-    rejected: list.filter((r) => r.status === "REJECTED" && r.decidedAt?.startsWith(MONTH)).length,
+    onLeaveToday: list.filter((r) => r.status === "APPROVED" && coversDay(r, today)).length,
+    approved: list.filter((r) => r.status === "APPROVED" && monthOf(r.decidedAt) === month).length,
+    rejected: list.filter((r) => r.status === "REJECTED" && monthOf(r.decidedAt) === month).length,
   };
 
   const reset = () => {
@@ -119,8 +121,7 @@ export default function LeaveRequestsPage() {
     const { mode, request } = target;
     setBusy(true);
     try {
-      const admin = getCurrentAdmin();
-      await decideLeaveRequest(request.id, mode, remark, { id: admin.id, name: admin.name });
+      await decideLeaveRequest(request.id, mode, remark);
       setNotice({
         tone: "success",
         text: `Leave of ${request.user.fullName} (${fmtDays(request.days)}) was ${mode === "approve" ? "approved" : "rejected"}.`,
@@ -140,7 +141,7 @@ export default function LeaveRequestsPage() {
 
       <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4">
         <KpiCard label="Pending" value={kpi.pending} sub="Waiting for a decision" icon={<Hourglass size={18} />} tone="amber" active={tab === "PENDING"} onClick={() => showTab("PENDING")} />
-        <KpiCard label="On leave today" value={kpi.onLeaveToday} sub={fmtDate(LEAVE_TODAY)} icon={<CalendarClock size={18} />} tone="blue" />
+        <KpiCard label="On leave today" value={kpi.onLeaveToday} sub={fmtDate(today)} icon={<CalendarClock size={18} />} tone="blue" />
         <KpiCard label="Approved" value={kpi.approved} sub="Decided this month" icon={<CalendarCheck2 size={18} />} tone="green" active={tab === "APPROVED"} onClick={() => showTab("APPROVED")} />
         <KpiCard label="Rejected" value={kpi.rejected} sub="Decided this month" icon={<CalendarX2 size={18} />} tone="red" active={tab === "REJECTED"} onClick={() => showTab("REJECTED")} />
       </div>
@@ -262,8 +263,10 @@ export default function LeaveRequestsPage() {
                         {r.approver ? (
                           <span>
                             <span className="font-medium">{r.approver}</span>
-                            <span className="block text-[12px] text-muted">{pending ? "Awaiting decision" : fmtDateTime(r.decidedAt)}</span>
+                            <span className="block text-[12px] text-muted">{fmtDateTime(r.decidedAt)}</span>
                           </span>
+                        ) : pending ? (
+                          <span className="text-[12.5px] text-muted">Awaiting decision</span>
                         ) : (
                           <span className="text-subtle">–</span>
                         )}

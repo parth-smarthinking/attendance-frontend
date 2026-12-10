@@ -7,9 +7,9 @@ import { Button, Checkbox, Field, Input, Modal, Toggle } from "@/components/shar
 import type { WebhookInput } from "@/lib/admin-portal/webhooks";
 import type { Webhook, WebhookEvent } from "@/lib/types";
 
-import { WEBHOOK_EVENT_GROUPS, WEBHOOK_EVENTS } from "./webhook-utils";
+import { WEBHOOK_EVENT_LIST, WEBHOOK_EVENTS } from "./webhook-utils";
 
-/** W20 — Add / Edit webhook: URL, events, active. */
+/** Add / Edit webhook: URL, events, active. */
 export function WebhookFormModal({
   open,
   webhook,
@@ -44,7 +44,13 @@ function Body({ webhook, onClose, onSave }: { webhook: Webhook | null; onClose: 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const urlError = !url.trim() ? "Enter the address to send events to" : !/^https:\/\/[^\s/]+\.[^\s]+$/i.test(url.trim()) ? "Enter a full https:// address" : undefined;
+  const urlError = !url.trim()
+    ? "Enter the address to send events to"
+    : !/^https?:\/\/[^\s/]+\S*$/i.test(url.trim())
+      ? "Enter a full address starting with https://"
+      : url.trim().length > 500
+        ? "At most 500 characters"
+        : undefined;
   const eventsError = !events.length ? "Choose at least one event" : undefined;
 
   const toggle = (e: WebhookEvent, on: boolean) => setEvents((list) => (on ? [...list, e] : list.filter((x) => x !== e)));
@@ -66,7 +72,7 @@ function Body({ webhook, onClose, onSave }: { webhook: Webhook | null; onClose: 
   return (
     <>
       <div className="space-y-5">
-        <Field label="URL" required error={touched ? urlError : undefined} hint="Where to send events. Must start with https://">
+        <Field label="URL" required error={touched ? urlError : undefined} hint="Where to send events. Use https:// so the events are encrypted on the way.">
           <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://payroll.example.com/hooks/worktrack" autoFocus={!webhook} spellCheck={false} />
         </Field>
 
@@ -80,17 +86,10 @@ function Body({ webhook, onClose, onSave }: { webhook: Webhook | null; onClose: 
             </button>
           </div>
           <div className="divide-y divide-line rounded-[var(--radius-control)] border border-line">
-            {WEBHOOK_EVENT_GROUPS.map((g) => (
-              <div key={g.group} className="px-3 py-2.5">
-                <p className="mb-1.5 text-[11.5px] font-semibold uppercase tracking-wide text-subtle">{g.group}</p>
-                <div className="space-y-1.5">
-                  {g.events.map((e) => (
-                    <div key={e.value} className="flex flex-wrap items-baseline gap-x-2">
-                      <Checkbox checked={events.includes(e.value)} onChange={(on) => toggle(e.value, on)} label={<span className="font-mono text-[12.5px]">{e.value}</span>} />
-                      <span className="text-[12px] text-muted">{e.hint}</span>
-                    </div>
-                  ))}
-                </div>
+            {WEBHOOK_EVENT_LIST.map((e) => (
+              <div key={e.value} className="flex flex-wrap items-baseline gap-x-2 px-3 py-2.5">
+                <Checkbox checked={events.includes(e.value)} onChange={(on) => toggle(e.value, on)} label={<span className="font-mono text-[12.5px]">{e.value}</span>} />
+                <span className="text-[12px] text-muted">{e.hint}</span>
               </div>
             ))}
           </div>

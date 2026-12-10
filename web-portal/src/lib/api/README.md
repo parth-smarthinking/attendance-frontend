@@ -34,13 +34,13 @@ Pages still read `lib/mock-data.ts`. To connect a page, call the endpoint and ma
 | Overtime requests (Phase 2) | `GET /overtime-requests`, `POST /overtime-requests/:id/approve`, `POST /overtime-requests/:id/reject` |
 | Alerts (Phase 2) | `GET /alerts`, `POST /alerts/:id/acknowledge`, `POST /alerts/:id/close` |
 | Live map (Phase 2) | `GET /live-map?site_id=&department_id=`, Socket.IO `/live` `ping.received` |
-| W18 Leave requests | `GET /leave-requests`\*, `POST /leave-requests/:id/approve`\*, `POST /leave-requests/:id/reject`\* (payloads in `leaves.ts`; page runs on dummy data in `lib/admin-portal/leave-requests.ts` until the backend has these) |
-| W19 Leave balances | `GET /leave-balances?year=`\*, `POST /leave-balances/adjust`\*, `GET /leave-balances/adjustments?user_id=&year=`\* (payloads in `leaves.ts`; dummy data in `lib/admin-portal/leave-balances.ts`) |
-| W20 Leave types | `GET /leave-types`\*, `POST /leave-types`\*, `PATCH /leave-types/:id`\* (payloads in `leave-types.ts`; dummy data in `lib/admin-portal/leave-types.ts`) |
-| W21 Regularizations | `GET /regularizations`\*, `POST /regularizations/:id/approve`\*, `POST /regularizations/:id/reject`\* (payloads in `regularizations.ts`; dummy data in `lib/admin-portal/regularizations.ts`) |
-| W18 Face enrolment (Phase 3, Face tab on user detail) | `GET /users/:id/face`\*, `POST /users/:id/face/enrol`\*, `POST /users/:id/face/re-enrol`\*, `POST /users/:id/face/reset`\* (payloads in `face.ts`; dummy data in `lib/admin-portal/face.ts`) |
-| W19 Integrations: API keys (Phase 3) | `GET /api-keys`\*, `POST /api-keys`\*, `POST /api-keys/:id/revoke`\* (payloads in `api-keys.ts`; dummy data in `lib/admin-portal/api-keys.ts`) |
-| W20 Integrations: Webhooks + delivery log (Phase 3) | `GET /webhooks`\*, `GET /webhooks/:id`\*, `POST /webhooks`\*, `PATCH /webhooks/:id`\*, `DELETE /webhooks/:id`\*, `POST /webhooks/:id/rotate-secret`\*, `POST /webhooks/:id/test`\*, `GET /webhooks/:id/deliveries`\* (payloads in `webhooks.ts`; dummy data in `lib/admin-portal/webhooks.ts`) |
+| Leave requests (Phase 2) | `GET /leave-requests`, `POST /leave-requests/:id/approve`, `POST /leave-requests/:id/reject`, `GET /files/signed-url` (attachment) |
+| Leave balances (Phase 2) | `GET /leave-balances?year=`, `POST /leave-balances/adjust` (half-day steps), `GET /audit-logs?entity_type=leave_balance&entity_id=` (adjustment history) |
+| Leave types (Phase 2) | `GET /leave-types`, `POST /leave-types`, `PATCH /leave-types/:id` |
+| Regularizations (Phase 2) | `GET /regularizations`, `POST /regularizations/:id/approve`, `POST /regularizations/:id/reject`, `GET /attendance/:id` (recorded times) |
+| Face enrolment (Phase 3, Face tab on user detail) | `GET /users/:id/face`, `POST /users/:id/face/enrol` (also re-enrol), `POST /users/:id/face/reset` |
+| Integrations: API keys (Phase 3) | `GET /api-clients`, `POST /api-clients`, `PATCH /api-clients/:id` (revoke) |
+| Integrations: Webhooks + delivery log (Phase 3) | `GET /webhooks`, `POST /webhooks`, `PATCH /webhooks/:id` (edit, pause, rotate secret), `GET /webhooks/:id/deliveries` |
 | **Employee pages (`/me`, payloads in `me.ts`)** | |
 | M2/M3 Employee login | `POST /auth/otp/send`, `POST /auth/otp/verify` (device `platform: "WEB"`) |
 | M4 Device pending | `GET /me/today` (`device_status`) |

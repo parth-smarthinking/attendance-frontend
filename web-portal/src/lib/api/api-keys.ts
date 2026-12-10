@@ -1,56 +1,44 @@
 /**
- * API key payloads (Phase 3). Used by W19 Integrations: API keys, keys that payroll and HRMS systems
- * use to read attendance data. Super Admin only. Not in the BRD yet: the shapes are a proposal for
- * the backend team to confirm.
+ * API key payloads (Phase 3, BRD 10.3 INT-01, endpoint /api-clients). Keys that payroll and HRMS
+ * systems use: `payroll:read` for GET /integrations/payroll, `hrms:write` for the HRMS joiners /
+ * leavers file. The outside system sends the key in the X-Api-Key header. Super Admin only.
  */
 
-import type { ApiKeyScope, ApiKeyStatus } from "@/lib/types";
+import type { ApiKeyScope } from "@/lib/types";
 
-import type { Id, IsoDateTime, ListQuery } from "./common";
+import type { Id, IsoDateTime } from "./common";
 
-/* ---------- GET /api-keys ---------- */
-
-export interface ApiKeyListQuery extends ListQuery {
-  status?: ApiKeyStatus;
-}
+/* ---------- GET /api-clients  (response { data: [...] }, not paged) ---------- */
 
 /** The server keeps only a hash of the key; the list never contains the full key. */
 export interface ApiKeyDto {
   id: Id;
   name: string;
-  /** First characters of the key, e.g. "wt_live_3f9a". */
-  prefix: string;
+  /** First 12 characters of the key, to recognise it in lists. */
+  key_prefix: string;
   scopes: ApiKeyScope[];
-  /** EXPIRED is worked out by the server from expires_at. */
-  status: ApiKeyStatus;
-  created_at: IsoDateTime;
-  created_by: { id: Id; full_name: string } | null;
-  expires_at: IsoDateTime | null;
   last_used_at: IsoDateTime | null;
-  revoked_at: IsoDateTime | null;
-  revoked_by: { id: Id; full_name: string } | null;
-  revoke_reason: string | null;
+  is_active: boolean;
+  status: "ACTIVE" | "REVOKED";
+  created_at: IsoDateTime;
 }
 
-/* ---------- POST /api-keys ---------- */
+/* ---------- POST /api-clients  (response { data }) ---------- */
 
-/** Name 3-80 characters, unique among active keys; at least one scope; expiry in the future or null. */
+/** Name 1-80 characters; scopes default to ["payroll:read"]. */
 export interface CreateApiKeyRequest {
   name: string;
-  scopes: ApiKeyScope[];
-  expires_at: IsoDateTime | null;
+  scopes?: ApiKeyScope[];
 }
 
-/** `key` is the full secret. It is returned only in this response and can't be read again. */
-export interface CreateApiKeyResponse {
-  api_key: ApiKeyDto;
-  key: string;
-}
+/** `key` is the full secret, returned only in this response. */
+export type CreateApiKeyResponse = ApiKeyDto & { key: string };
 
-/* ---------- POST /api-keys/:id/revoke ---------- */
+/* ---------- PATCH /api-clients/:id  (response { data }) ---------- */
 
-/** Reason required (3-255 characters), saved in the audit log. Calls with the key fail at once. */
-export interface RevokeApiKeyRequest {
-  reason: string;
+/** Rename, or revoke with is_active: false (calls with the key fail at once). */
+export interface UpdateApiKeyRequest {
+  name?: string;
+  is_active?: boolean;
 }
-export type RevokeApiKeyResponse = ApiKeyDto;
+export type UpdateApiKeyResponse = ApiKeyDto;

@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Check, FileImage, FileText, X } from "lucide-react";
+import { Check, FileImage, X } from "lucide-react";
 
 import { Button, Field, KeyValue, Modal, Textarea } from "@/components/shared/ui";
 import { LeaveStatusBadge } from "@/components/shared/ui/status";
+import { signedUrl } from "@/lib/admin-portal/api";
 import type { LeaveDecision, LeaveRequestRow } from "@/lib/admin-portal/leave-requests";
 import { fmtDate, fmtDateTime } from "@/lib/format";
 import type { LeaveAttachment } from "@/lib/types";
@@ -142,26 +143,40 @@ function Body({
   );
 }
 
+/** The attached image, opened in a new tab through a 5-minute signed link (GET /files/signed-url). */
 function AttachmentTile({ file }: { file: LeaveAttachment }) {
-  const isImage = file.mimeType.startsWith("image/");
-  const Icon = isImage ? FileImage : FileText;
+  const [opening, setOpening] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const open = async () => {
+    // Open the tab first (inside the click) so pop-up blockers allow it, then point it at the link.
+    const tab = window.open("", "_blank");
+    setOpening(true);
+    setFailed(false);
+    try {
+      const url = await signedUrl(file.key);
+      if (tab) tab.location.href = url;
+      else window.location.assign(url);
+    } catch {
+      tab?.close();
+      setFailed(true);
+    } finally {
+      setOpening(false);
+    }
+  };
+
   return (
     <div className="mb-4 flex items-center gap-3 rounded-[var(--radius-control)] border border-line px-3 py-2.5">
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary">
-        <Icon size={17} />
+        <FileImage size={17} />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13.5px] font-medium text-ink">{file.fileName}</span>
-        <span className="block text-[12px] text-muted">
-          {isImage ? "Image" : "PDF"} · {fmtSize(file.sizeBytes)}
-        </span>
+        <span className={failed ? "block text-[12px] text-danger" : "block text-[12px] text-muted"}>{failed ? "Couldn't open the attachment. Try again." : "Image"}</span>
       </span>
-      {/* Opens through GET /files/signed-url once the backend stores leave attachments. */}
-      <Button variant="secondary" size="sm" disabled title="Available once leave attachments are on the server">
-        Open
+      <Button variant="secondary" size="sm" onClick={open} disabled={opening}>
+        {opening ? "Opening…" : "Open"}
       </Button>
     </div>
   );
 }
-
-const fmtSize = (b: number) => (b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.round(b / 1024)} KB`);

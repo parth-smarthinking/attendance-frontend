@@ -5,7 +5,7 @@ import { TriangleAlert } from "lucide-react";
 
 import { Button, Field, Modal, Textarea } from "@/components/shared/ui";
 
-/** W18 — Reset: delete the face profile, with a mandatory reason (saved in the audit log). */
+/** Reset: delete the face profile, with a reason (saved in the audit log). */
 export function FaceResetModal({
   user,
   onClose,
@@ -34,13 +34,13 @@ function Body({ onClose, onConfirm, busy }: { onClose: () => void; onConfirm: (r
       <p className="mb-4 flex items-start gap-2 rounded-[var(--radius-control)] bg-danger-soft px-3 py-2.5 text-[13px] text-[#b3343e]">
         <TriangleAlert size={16} className="mt-0.5 shrink-0" />
         <span>
-          The 3 saved photos are deleted and the employee goes back to <b>Not enrolled</b>. Check-in selfies can&apos;t be matched until the face is enrolled
-          again.
+          The enrolled face is deleted and the employee goes back to <b>Not enrolled</b>. Check-in selfies can&apos;t be matched until the face is
+          enrolled again.
         </span>
       </p>
 
       <Field label="Reason" required error={touched && invalid ? "A reason is required (at least 3 characters)" : undefined} hint="Saved in the audit log">
-        <Textarea value={reason} onChange={(e) => setReason(e.target.value)} onBlur={() => setTouched(true)} placeholder="e.g. Wrong person's photos were enrolled" autoFocus />
+        <Textarea value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} onBlur={() => setTouched(true)} placeholder="e.g. Wrong person's photos were enrolled" autoFocus />
       </Field>
 
       <div className="-mx-5 -mb-4 mt-5 flex justify-end gap-2 border-t border-line px-5 py-3">

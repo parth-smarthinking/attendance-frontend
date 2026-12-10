@@ -1,52 +1,46 @@
 /**
- * Regularization payloads (Phase 2, BRD 9.2 request_status). Used by W21 Regularizations:
- * an employee asks to fix a day's check-in / check-out, and an approver accepts or rejects it.
- * Not in the BRD yet: the shapes are a proposal for the backend team to confirm.
+ * Regularization payloads (Phase 2, BRD 9.3 /regularizations). An employee asks to fix a day's
+ * check-in / check-out; an approver accepts (the server adds REGULARIZATION punches) or rejects.
+ * Nested people come straight from the database query, so their keys are camelCase.
  */
 
 import type { RegularizationType, RequestStatus } from "@/lib/types";
 
-import type { Id, IsoDate, IsoDateTime, ListQuery, TimeOfDay, UserRef } from "./common";
+import type { DateRangeQuery, Id, IsoDate, IsoDateTime, ListQuery } from "./common";
+import type { PersonDto } from "./leaves";
 
-/* ---------- GET /regularizations ---------- */
+/* ---------- GET /regularizations (paged) ---------- */
 
-export interface RegularizationListQuery extends ListQuery {
+export interface RegularizationListQuery extends ListQuery, DateRangeQuery {
   status?: RequestStatus;
-  type?: RegularizationType;
-  site_id?: Id;
   user_id?: Id;
-  /** Attendance date range. */
-  from?: IsoDate;
-  to?: IsoDate;
 }
 
 export interface RegularizationDto {
   id: Id;
-  user: UserRef;
-  department: { id: Id; name: string } | null;
-  site: { id: Id; name: string } | null;
-  requested_at: IsoDateTime;
+  user: PersonDto;
   /** The attendance day to fix. */
-  date: IsoDate;
-  type: RegularizationType;
-  /** Times the employee asks for (IST, HH:mm). null = not part of the request. */
-  requested_in: TimeOfDay | null;
-  requested_out: TimeOfDay | null;
-  /** What attendance has today for that day (IST, HH:mm), so the approver can compare. */
-  recorded_in: TimeOfDay | null;
-  recorded_out: TimeOfDay | null;
+  attendance_date: IsoDate;
+  /** The day record, when one exists (open it with GET /attendance/:id for the recorded times). */
+  attendance_day_id: Id | null;
+  reg_type: RegularizationType;
+  /** Times the employee asks for. null = not part of the request. */
+  requested_check_in: IsoDateTime | null;
+  requested_check_out: IsoDateTime | null;
+  site: { id: Id; name: string } | null;
   reason: string;
   status: RequestStatus;
-  /** The manager the request waits on, or whoever decided it. */
-  approver: { id: Id; full_name: string } | null;
+  /** Whoever decided it (null while pending). */
+  approver: PersonDto | null;
+  approver_remark: string | null;
   decided_at: IsoDateTime | null;
-  remark: string | null;
+  created_at: IsoDateTime;
 }
 
-/* ---------- POST /regularizations/:id/approve | reject ---------- */
+/* ---------- POST /regularizations/:id/approve | reject  (response { data }) ---------- */
 
-/** Remark optional on approve, required (3-255 characters) on reject. Approving updates the attendance day. */
+/** Remark optional on approve, required (1-255 characters) on reject. */
 export interface RegularizationDecisionRequest {
-  remark?: string | null;
+  remark?: string;
 }
 export type RegularizationDecisionResponse = RegularizationDto;

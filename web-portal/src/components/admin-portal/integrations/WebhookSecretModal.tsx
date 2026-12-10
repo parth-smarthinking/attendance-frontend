@@ -5,7 +5,7 @@ import { Check, Copy, TriangleAlert } from "lucide-react";
 
 import { Button, Modal } from "@/components/shared/ui";
 
-/** W20 — the full signing secret, shown once after the webhook is added or the secret is rotated. */
+/** The full signing secret, shown once after the webhook is added or the secret is rotated. */
 export function WebhookSecretModal({ shown, onClose }: { shown: { url: string; secret: string; rotated: boolean } | null; onClose: () => void }) {
   return (
     <Modal open={!!shown} onClose={onClose} title={shown?.rotated ? "New signing secret" : "Webhook added"} subtitle={shown?.url} width={560}>
@@ -50,7 +50,7 @@ function Body({ shown, onClose }: { shown: { url: string; secret: string; rotate
       {copyFailed && <p className="mt-1 text-[12px] text-danger">Couldn&apos;t copy automatically. Select the secret and copy it by hand.</p>}
 
       <p className="mt-4 text-[12.5px] leading-5 text-muted">
-        Every event is signed with this secret in the <code className="font-mono">X-WorkTrack-Signature</code> header, so the receiving system can check that
+        Every event is signed with this secret in the <code className="font-mono">X-Webhook-Signature</code> header, so the receiving system can check that
         the message really comes from WorkTrack.
       </p>
 

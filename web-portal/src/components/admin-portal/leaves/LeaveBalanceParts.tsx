@@ -3,7 +3,7 @@
 import { CircleHelp, Loader2, X } from "lucide-react";
 
 import { IconButton } from "@/components/shared/ui";
-import { LEAVES_PER_YEAR, listLeaveAdjustments } from "@/lib/admin-portal/leave-balances";
+import { listLeaveAdjustments } from "@/lib/admin-portal/leave-balances";
 import { cn } from "@/lib/cn";
 import { fmtDateTime } from "@/lib/format";
 import type { LeaveBalance } from "@/lib/types";
@@ -41,8 +41,10 @@ export function BalanceMeter({ b }: { b: LeaveBalance }) {
 }
 
 /** Manual changes HR made for one employee in a year, newest first. */
-export function AdjustmentHistory({ userId, year }: { userId: string; year: number }) {
-  const { data } = useAsync(() => listLeaveAdjustments(userId, year), [userId, year]);
+export function AdjustmentHistory({ balance }: { balance: Pick<LeaveBalance, "id" | "userId" | "year"> }) {
+  const { id, userId, year } = balance;
+  const { data, error } = useAsync(() => listLeaveAdjustments({ id, userId, year }), [id, userId, year]);
+  if (error) return <p className="px-4 py-3 text-[13px] text-danger">Couldn&apos;t load the changes.</p>;
   if (!data) {
     return (
       <p className="flex items-center gap-2 px-4 py-3 text-[13px] text-muted">
@@ -79,7 +81,7 @@ export function AdjustmentHistory({ userId, year }: { userId: string; year: numb
 }
 
 /** Short explanation of the numbers, for people who don't work with leave ledgers every day. */
-export function HowBalancesWork({ onHide }: { onHide: () => void }) {
+export function HowBalancesWork({ perYear, onHide }: { perYear: number; onHide: () => void }) {
   return (
     <div className="mb-6 rounded-[var(--radius-card)] border border-primary/20 bg-primary-soft/60 px-5 py-4">
       <div className="flex items-start gap-3">
@@ -87,23 +89,23 @@ export function HowBalancesWork({ onHide }: { onHide: () => void }) {
         <div className="min-w-0 flex-1">
           <p className="text-[14px] font-semibold text-ink">How leave balances work</p>
           <p className="mt-1 text-[13px] text-muted">
-            Every employee gets <b className="text-ink">{LEAVES_PER_YEAR} leaves a year</b>, added a little every month (1.25 days). The page shows how many
-            days each employee <b className="text-ink">has left</b>. Click an employee to see where the number comes from.
+            Every employee gets <b className="text-ink">{fmtLeaveNum(perYear)} leaves a year</b>, given in full at the start of the year. The page shows how
+            many days each employee <b className="text-ink">has left</b>. Click an employee to see where the number comes from.
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px]">
             <Chip label={LEDGER.opening.label} value="0" />
             <Op>+</Op>
-            <Chip label={LEDGER.credited.label} value="15" />
+            <Chip label={LEDGER.credited.label} value={fmtLeaveNum(perYear)} />
             <Op>−</Op>
             <Chip label={LEDGER.used.label} value="6" />
             <Op>±</Op>
             <Chip label={LEDGER.adjusted.label} value="+1" />
             <Op>=</Op>
-            <Chip label={LEDGER.balance.label} value="10" strong />
+            <Chip label={LEDGER.balance.label} value={fmtLeaveNum(Math.max(0, perYear - 5))} strong />
           </div>
           <p className="mt-3 text-[12.5px] text-muted">
             Use <b className="text-ink">Change balance</b> only to correct a mistake or give / take away days outside the normal process (for example an extra
-            day for working on a holiday, or leave encashed in payroll). Every change needs a reason and is saved in the audit log.
+            day for working on a holiday, or leave encashed in payroll). Changes are in whole or half days, need a reason, and are saved in the audit log.
           </p>
         </div>
         <IconButton aria-label="Hide this help" title="Hide this help" onClick={onHide} className="-mr-2 -mt-1 h-8 w-8">
