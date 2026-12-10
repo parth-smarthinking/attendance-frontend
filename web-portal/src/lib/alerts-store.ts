@@ -2,15 +2,12 @@
 
 import { useSyncExternalStore } from "react";
 
-import { initialAlerts } from "./mock-alerts";
-import type { Alert } from "./types";
-
 /**
- * Tiny in-memory alerts store so the Alerts page and the top-bar bell stay in sync
- * (acknowledging on the page updates the bell count). Replace with GET /alerts and the
- * Socket.IO `alert.created` event (BRD 9.3) once the backend exists.
+ * Keeps the Alerts page and the top-bar bell in sync. Both load from GET /alerts and include
+ * this version in their load keys; after acknowledging or closing, call notifyAlertsChanged()
+ * so both reload.
  */
-let state: Alert[] = initialAlerts;
+let version = 0;
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void) {
@@ -18,11 +15,11 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-export function useAlerts() {
-  return useSyncExternalStore(subscribe, () => state, () => initialAlerts);
+export function useAlertsVersion() {
+  return useSyncExternalStore(subscribe, () => version, () => 0);
 }
 
-export function updateAlerts(fn: (list: Alert[]) => Alert[]) {
-  state = fn(state);
+export function notifyAlertsChanged() {
+  version += 1;
   listeners.forEach((l) => l());
 }

@@ -7,7 +7,7 @@ The wire format is snake_case JSON under `/api/v1`.
 - `endpoints.ts` maps every call to its method, path and payload types, so a fetch helper can infer them.
 - `mappers.ts` converts API objects to the UI types in `lib/types.ts`, and form data to request bodies.
 
-Pages still read `lib/mock-data.ts`. To connect a page, call the endpoint and map the result with `from…`.
+Admin pages call these through `lib/admin-portal/api.ts`, which maps each result with a `from…` mapper.
 
 ## Pages and their endpoints
 
@@ -33,12 +33,15 @@ Pages still read `lib/mock-data.ts`. To connect a page, call the endpoint and ma
 | Audit log | `GET /audit-logs` |
 | Overtime requests (Phase 2) | `GET /overtime-requests`, `POST /overtime-requests/:id/approve`, `POST /overtime-requests/:id/reject` |
 | Alerts (Phase 2) | `GET /alerts`, `POST /alerts/:id/acknowledge`, `POST /alerts/:id/close` |
-| Live map (Phase 2) | `GET /live-map?site_id=&department_id=`, Socket.IO `/live` `ping.received` |
+| Live map (Phase 2) | `GET /live-map?site_id=&department_id=` (refreshed every 60 s; Socket.IO `/live` is not used yet) |
 | Leave requests (Phase 2) | `GET /leave-requests`, `POST /leave-requests/:id/approve`, `POST /leave-requests/:id/reject`, `GET /files/signed-url` (attachment) |
 | Leave balances (Phase 2) | `GET /leave-balances?year=`, `POST /leave-balances/adjust` (half-day steps), `GET /audit-logs?entity_type=leave_balance&entity_id=` (adjustment history) |
 | Leave types (Phase 2) | `GET /leave-types`, `POST /leave-types`, `PATCH /leave-types/:id` |
 | Regularizations (Phase 2) | `GET /regularizations`, `POST /regularizations/:id/approve`, `POST /regularizations/:id/reject`, `GET /attendance/:id` (recorded times) |
 | Face enrolment (Phase 3, Face tab on user detail) | `GET /users/:id/face`, `POST /users/:id/face/enrol` (also re-enrol), `POST /users/:id/face/reset` |
+| W21 HRMS sync (Phase 3, Super Admin only) | `GET /hrms-sync/template`, `GET /hrms-sync/runs`, `POST /hrms-sync/runs` (multipart `file`), `GET /hrms-sync/runs/:id`; the HR system pushes to `POST /integrations/hrms/files` with an `hrms:write` API key (payloads in `hrms-sync.ts`, field shapes not published yet; dummy data in `lib/admin-portal/hrms-sync.ts`) |
+| W22 Analytics (Phase 3; Managers get their own team) | `GET /analytics/overview?from=&to=&department_id=&site_id=` (months as YYYY-MM, at most 12; payloads in `analytics.ts`, field shapes not published yet; dummy data in `lib/admin-portal/analytics.ts`) |
+| W23 Companies (Phase 3, ORG-01; Super Admin of the default company) | `GET /companies`, `POST /companies` (code, name, first Super Admin), `PATCH /companies/:id` (name, is_active), `GET /companies/current` (payloads in `companies.ts`, request schemas not published yet; dummy data in `lib/admin-portal/companies.ts`) |
 | Integrations: API keys (Phase 3) | `GET /api-clients`, `POST /api-clients`, `PATCH /api-clients/:id` (revoke) |
 | Integrations: Webhooks + delivery log (Phase 3) | `GET /webhooks`, `POST /webhooks`, `PATCH /webhooks/:id` (edit, pause, rotate secret), `GET /webhooks/:id/deliveries` |
 | **Employee pages (`/me`, payloads in `me.ts`)** | |

@@ -1,42 +1,41 @@
-/** Alert payloads (BRD 9.3, Phase 2 ALT-01..03). Used by the Alerts page and the top-bar bell. */
+/** Alert payloads (BRD 9.3, Phase 2 ALT-01..03), as the backend sends them. Used by the Alerts page and the top-bar bell. */
 
-import type { DateRangeQuery, Id, IsoDateTime, LatLngDto, ListQuery, SiteRef, UserRef } from "./common";
+import type { DateRangeQuery, Id, IsoDateTime, ListQuery } from "./common";
 import type { AlertSeverity, AlertStatus, AlertType } from "@/lib/types";
 
 /* ---------- GET /alerts ---------- */
 
+/** Server filters (newest first). Severity, site and several types at once are filtered in the portal. */
 export interface AlertListQuery extends ListQuery, DateRangeQuery {
   status?: AlertStatus;
   alert_type?: AlertType;
   user_id?: Id;
-  /** assumed: not in the BRD filter list, but the page filters by them. */
-  severity?: AlertSeverity;
-  site_id?: Id;
 }
 
 export interface AlertDto {
   id: Id;
   alert_type: AlertType;
   severity: AlertSeverity;
-  user: UserRef;
-  site: SiteRef | null;
-  message: string;
-  /** Related ids and coordinates. `lat`/`lng` are present when a position was captured. */
-  data: Record<string, unknown> & Partial<LatLngDto>;
   status: AlertStatus;
-  created_at: IsoDateTime;
-  acknowledged_by: UserRef | null;
+  user_id: Id;
+  site_id: Id | null;
+  user: { id: Id; full_name: string; employee_code: string };
+  site: { id: Id; name: string } | null;
+  message: string;
+  /** Related ids, e.g. attendance_day_id, device_id, outside_since, count. */
+  data: Record<string, unknown> | null;
+  acknowledged_by: Id | null;
+  acknowledged_by_user: { id: Id; full_name: string } | null;
   acknowledged_at: IsoDateTime | null;
+  closed_at: IsoDateTime | null;
+  /** Latest remark: set on acknowledge, replaced on close. */
   remark: string | null;
-  /** assumed: the BRD alerts table has no close columns. */
-  closed_by?: UserRef | null;
-  closed_at?: IsoDateTime | null;
-  close_remark?: string | null;
+  created_at: IsoDateTime;
 }
 
 /* ---------- POST /alerts/:id/acknowledge | /alerts/:id/close ---------- */
 
-/** ALT-03: acknowledge and close both carry a remark. */
+/** ALT-03: both need a remark (1–255 characters). An OPEN alert can be closed directly. */
 export interface AlertActionRequest {
   remark: string;
 }

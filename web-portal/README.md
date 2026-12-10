@@ -9,7 +9,7 @@ Web app for the Geo-Fenced Attendance Platform. One Next.js app on one port (300
 
 **Stack:** Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS v4 · Leaflet + OpenStreetMap · Recharts · lucide-react
 
-> Frontend only. All pages run on demo data from `src/lib/mock-data.ts` until the backend API exists.
+> Admin pages, Phase 2 included, call the backend through `/api/v1`; set its address with `API_URL` in `.env.local` (see `.env.example`).
 
 ## Run
 ```bash
@@ -93,5 +93,5 @@ src/
     admin-portal/                Admin session
     user-portal/                 Employee session store, mock API, live location
     api/                         API request/response types for the backend
-    types, format, geo, mock-data, cn
+    types, format, geo, alerts-store, cn
 ```

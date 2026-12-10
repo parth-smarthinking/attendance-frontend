@@ -2,20 +2,23 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import { BellOff, BellRing, Check, CheckCheck, Download, Eye, Filter, MapPinned, OctagonAlert, RotateCcw, ShieldCheck, TriangleAlert, Info, X } from "lucide-react";
+import { BellOff, BellRing, CheckCheck, Download, Eye, Filter, MapPinned, OctagonAlert, RotateCcw, ShieldCheck, TriangleAlert, Info, X } from "lucide-react";
 
 import { PageHeader } from "@/components/shared/layout/PageHeader";
 import { Button, Card, EmptyState, IconButton, KpiCard, Pagination, PersonCell, SearchInput, Select, Table, Tabs, Td, Th, Tr } from "@/components/shared/ui";
 import { ALERT_TYPE_LABEL, AlertStatusBadge, AlertTypeBadge, SeverityBadge } from "@/components/shared/ui/status";
 import { ActionsMenu, DateRangeInput, MultiSelect, PageSizeSelect, SortTh, useSort } from "@/components/admin-portal/attendance/controls";
-import { addDays, compare, downloadCsv, inRange, istDate } from "@/components/admin-portal/attendance/utils";
+import { addDays, compare, downloadCsv, istDate } from "@/components/admin-portal/attendance/utils";
 import { AlertActionModal, AlertDetailModal, AlertMapModal, type AlertAction } from "@/components/admin-portal/alerts/AlertModals";
-import { updateAlerts, useAlerts } from "@/lib/alerts-store";
+import { LoadState, PageNotice, type Notice } from "@/components/admin-portal/PageNotice";
+import { acknowledgeAlert, closeAlert, findOpenAlert, listAlerts, listUsers } from "@/lib/admin-portal/api";
+import { useRefData } from "@/lib/admin-portal/ref-data";
+import { notifyAlertsChanged, useAlertsVersion } from "@/lib/alerts-store";
+import { errorMessage } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/format";
-import { siteById, sites, TODAY, userById, users } from "@/lib/mock-data";
-import { getCurrentAdmin } from "@/lib/admin-portal/session";
-import { personName } from "@/lib/phase2-people";
+import { useToday } from "@/lib/today";
+import { useAsync } from "@/lib/use-async";
 import type { Alert, AlertSeverity, AlertStatus, AlertType } from "@/lib/types";
 
 type StatusTab = AlertStatus | "ALL";
@@ -26,21 +29,31 @@ const SEVERITY_RANK: Record<AlertSeverity, number> = { HIGH: 3, MEDIUM: 2, LOW: 
 const SORT_VALUE: Record<SortKey, (a: Alert) => string | number> = {
   time: (a) => a.createdAt,
   severity: (a) => SEVERITY_RANK[a.severity] * 1e13 + Date.parse(a.createdAt) / 1e3,
-  name: (a) => userById(a.userId)?.fullName ?? "",
+  name: (a) => a.userName,
 };
-
-const DEFAULT_FROM = addDays(TODAY, -7);
-const trackedUsers = users.filter((u) => u.isAttendanceTracked);
 
 /** Phase 2 — Alerts (BRD 9.4, ALT-01..03): misuse and location alerts to acknowledge and close. */
 export default function AlertsPage() {
-  const alerts = useAlerts();
   const router = useRouter();
   const focusId = useSearchParams().get("alert");
+  const TODAY = useToday();
+  const DEFAULT_FROM = TODAY ? addDays(TODAY, -7) : "";
+  const [fromState, setFrom] = useState<string | null>(null);
+  const [toState, setTo] = useState<string | null>(null);
+  const from = fromState ?? DEFAULT_FROM;
+  const to = toState ?? TODAY;
+  // The date range is fetched from the server; type, severity, site, employee and search filter it here.
+  const version = useAlertsVersion();
+  const { data, error, loading, reload } = useAsync(
+    () => (from && to ? listAlerts({ from, to }) : new Promise<Alert[]>(() => {})),
+    [from, to, version],
+  );
+  const alerts = useMemo(() => data ?? [], [data]);
+  const { data: allUsers } = useAsync(listUsers, []);
+  const trackedUsers = useMemo(() => (allUsers ?? []).filter((u) => u.isAttendanceTracked), [allUsers]);
+  const { sites } = useRefData();
 
   const [tab, setTab] = useState<StatusTab>("OPEN");
-  const [from, setFrom] = useState(DEFAULT_FROM);
-  const [to, setTo] = useState(TODAY);
   const [query, setQuery] = useState("");
   const [types, setTypes] = useState<AlertType[]>([]);
   const [severity, setSeverity] = useState<AlertSeverity | "">("");
@@ -53,11 +66,17 @@ export default function AlertsPage() {
   const [action, setAction] = useState<{ action: AlertAction; ids: string[]; key: number } | null>(null);
   const [detail, setDetail] = useState<Alert | null>(null);
   const [mapAlert, setMapAlert] = useState<Alert | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice>(null);
+  const [busy, setBusy] = useState(false);
   const { sort, onSort } = useSort<SortKey>("time");
 
-  // Opened from the top-bar bell: /alerts?alert=<id>
-  const shownDetail = detail ?? (focusId ? alerts.find((a) => a.id === focusId) ?? null : null);
+  // Opened from the top-bar bell: /alerts?alert=<id>. An alert older than the range is looked up among the open ones.
+  const focusInList = focusId ? (alerts.find((a) => a.id === focusId) ?? null) : null;
+  const { data: focusFallback } = useAsync(
+    () => (focusId && data && !focusInList ? findOpenAlert(focusId) : Promise.resolve(null)),
+    [focusId, !!data, !!focusInList],
+  );
+  const shownDetail = detail ?? focusInList ?? (focusId && focusFallback?.id === focusId ? focusFallback : null);
   const closeDetail = () => {
     setDetail(null);
     if (focusId) router.replace("/alerts", { scroll: false });
@@ -67,16 +86,13 @@ export default function AlertsPage() {
   const base = useMemo(() => {
     const q = query.trim().toLowerCase();
     return alerts.filter((a) => {
-      const u = userById(a.userId);
-      if (!u) return false;
-      if (!inRange(istDate(a.createdAt), from, to)) return false;
       if (types.length && !types.includes(a.type)) return false;
       if (siteId && a.siteId !== siteId) return false;
       if (userId && a.userId !== userId) return false;
-      if (q && !`${u.fullName} ${u.employeeCode} ${a.message}`.toLowerCase().includes(q)) return false;
+      if (q && !`${a.userName} ${a.employeeCode} ${a.message}`.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [alerts, from, to, types, siteId, userId, query]);
+  }, [alerts, types, siteId, userId, query]);
 
   const open = base.filter((a) => a.status === "OPEN");
   const openBy = (s: AlertSeverity) => open.filter((a) => a.severity === s).length;
@@ -119,8 +135,8 @@ export default function AlertsPage() {
     setPage(1);
   };
   const reset = () => {
-    setFrom(DEFAULT_FROM);
-    setTo(TODAY);
+    setFrom(null);
+    setTo(null);
     setQuery("");
     setTypes([]);
     setSeverity("");
@@ -135,47 +151,55 @@ export default function AlertsPage() {
     ? alerts.filter((a) => action.ids.includes(a.id) && (action.action === "acknowledge" ? a.status === "OPEN" : a.status !== "CLOSED"))
     : [];
 
-  const confirmAction = (remark: string) => {
-    if (!action) return;
-    const ids = new Set(actionAlerts.map((a) => a.id));
-    const now = new Date().toISOString();
-    const me = getCurrentAdmin().id;
-    updateAlerts((list) =>
-      list.map((a) => {
-        if (!ids.has(a.id)) return a;
-        return action.action === "acknowledge"
-          ? { ...a, status: "ACKNOWLEDGED", acknowledgedBy: me, acknowledgedAt: now, remark }
-          : { ...a, status: "CLOSED", closedBy: me, closedAt: now, closeRemark: remark };
-      }),
-    );
-    setSelected((s) => new Set([...s].filter((id) => !ids.has(id))));
-    setNotice(`${ids.size} alert${ids.size > 1 ? "s" : ""} ${action.action === "acknowledge" ? "acknowledged" : "closed"}.`);
+  /** POST /alerts/:id/acknowledge | close, one alert at a time; reports any the server refused. */
+  const confirmAction = async (remark: string) => {
+    if (!action || busy) return;
+    const targets = actionAlerts;
+    const ack = action.action === "acknowledge";
+    setBusy(true);
+    let done = 0;
+    const failed: string[] = [];
+    for (const a of targets) {
+      try {
+        await (ack ? acknowledgeAlert(a.id, remark) : closeAlert(a.id, remark));
+        done++;
+      } catch (e) {
+        failed.push(`${a.userName} (${ALERT_TYPE_LABEL[a.type]}): ${errorMessage(e)}`);
+      }
+    }
+    setBusy(false);
     setAction(null);
+    const ids = new Set(targets.map((a) => a.id));
+    setSelected((s) => new Set([...s].filter((id) => !ids.has(id))));
+    const verb = ack ? "acknowledged" : "closed";
+    if (!failed.length) setNotice({ tone: "success", text: `${done} alert${done === 1 ? "" : "s"} ${verb}.` });
+    else
+      setNotice({
+        tone: "error",
+        text: `${done ? `${done} ${verb}. ` : ""}${failed.length} not ${verb}: ${failed.slice(0, 3).join("; ")}${failed.length > 3 ? "; …" : ""}`,
+      });
+    // Reloads this page and the top-bar bell.
+    if (done) notifyAlertsChanged();
   };
 
   const exportRows = (list: Alert[]) =>
     downloadCsv(
       `alerts_${from}_${to}.csv`,
-      ["Time", "Severity", "Type", "Employee code", "Employee", "Site", "Message", "Status", "Acknowledged by", "Acknowledged at", "Remark", "Closed by", "Closed at", "Close remark"],
-      list.map((a) => {
-        const u = userById(a.userId)!;
-        return [
-          a.createdAt,
-          a.severity,
-          a.type,
-          u.employeeCode,
-          u.fullName,
-          siteById(a.siteId)?.name,
-          a.message,
-          a.status,
-          personName(a.acknowledgedBy),
-          a.acknowledgedAt,
-          a.remark,
-          personName(a.closedBy),
-          a.closedAt,
-          a.closeRemark,
-        ];
-      }),
+      ["Time", "Severity", "Type", "Employee code", "Employee", "Site", "Message", "Status", "Acknowledged by", "Acknowledged at", "Closed at", "Remark"],
+      list.map((a) => [
+        a.createdAt,
+        a.severity,
+        a.type,
+        a.employeeCode,
+        a.userName,
+        a.siteName,
+        a.message,
+        a.status,
+        a.acknowledgedByName,
+        a.acknowledgedAt,
+        a.closedAt,
+        a.remark,
+      ]),
     );
 
   return (
@@ -199,7 +223,7 @@ export default function AlertsPage() {
         <KpiCard
           label="High severity"
           value={openBy("HIGH")}
-          sub="Mock GPS, rooted phones, repeated blocks"
+          sub="Mock GPS, rooted phones or emulators"
           icon={<OctagonAlert size={18} />}
           tone="red"
           active={severity === "HIGH"}
@@ -208,7 +232,7 @@ export default function AlertsPage() {
         <KpiCard
           label="Medium severity"
           value={openBy("MEDIUM")}
-          sub="Left site, location off in shift"
+          sub="Left site, location off, repeated blocks"
           icon={<TriangleAlert size={18} />}
           tone="amber"
           active={severity === "MEDIUM"}
@@ -225,16 +249,15 @@ export default function AlertsPage() {
         />
       </div>
 
-      {notice && (
-        <div role="status" className="mt-6 flex items-center gap-2 rounded-[var(--radius-control)] border border-success/30 bg-success-soft px-4 py-2.5 text-[13.5px] text-[#0f7a58]">
-          <Check size={16} />
-          {notice}
-          <button type="button" aria-label="Dismiss" onClick={() => setNotice(null)} className="ml-auto rounded p-0.5 hover:bg-white/60">
-            <X size={15} />
-          </button>
+      <PageNotice notice={notice} onDismiss={() => setNotice(null)} className="mb-0 mt-6" />
+
+      {!data && (
+        <div className="mt-6">
+          <LoadState loading={loading || !TODAY} error={error} onRetry={reload} label="alerts" />
         </div>
       )}
 
+      {data && (
       <Card className="mt-6">
         <Tabs
           className="px-4 pt-3"
@@ -258,7 +281,7 @@ export default function AlertsPage() {
               { label: <><X size={14} /> Clear selection</>, onClick: () => setSelected(new Set()), disabled: !selected.size },
             ]}
           />
-          <DateRangeInput from={from} to={to} max={TODAY} onChange={(f, t) => { setFrom(f); setTo(t); setPage(1); }} />
+          <DateRangeInput from={from} to={to} max={TODAY} onChange={(f, t) => { setFrom(f); setTo(t); setPage(1); setSelected(new Set()); }} />
           <SearchInput value={query} onChange={(v) => { setQuery(v); setPage(1); }} placeholder="Search name, code or message" className="w-64" />
           <div className="ml-auto flex items-center gap-2">
             {selectedAlerts.length > 0 && (
@@ -320,6 +343,7 @@ export default function AlertsPage() {
               </Button>
             )}
             <div className="ml-auto flex items-center gap-2 text-[13px] text-muted">
+              {loading && <span>Updating…</span>}
               {rows.length} alerts
               <PageSizeSelect value={pageSize} onChange={(n) => { setPageSize(n); setPage(1); }} options={[15, 30, 50]} />
             </div>
@@ -360,9 +384,8 @@ export default function AlertsPage() {
             </thead>
             <tbody>
               {pageRows.map((a) => {
-                const u = userById(a.userId)!;
                 const on = selected.has(a.id);
-                const acker = personName(a.acknowledgedBy);
+                const acker = a.acknowledgedByName;
                 const closed = a.status === "CLOSED";
                 return (
                   <Tr key={a.id} className={cn(on && "bg-primary-soft/50 hover:bg-primary-soft/60", a.status === "OPEN" && a.severity === "HIGH" && !on && "bg-danger-soft/30")}>
@@ -382,9 +405,9 @@ export default function AlertsPage() {
                     </Td>
                     <Td><SeverityBadge severity={a.severity} /></Td>
                     <Td><AlertTypeBadge type={a.type} /></Td>
-                    <Td className="font-mono text-[12.5px] text-muted">{u.employeeCode}</Td>
-                    <Td><PersonCell name={u.fullName} size={30} href={`/users/${u.id}`} /></Td>
-                    <Td className="text-muted">{siteById(a.siteId)?.name ?? "–"}</Td>
+                    <Td className="font-mono text-[12.5px] text-muted">{a.employeeCode}</Td>
+                    <Td><PersonCell name={a.userName} size={30} href={`/users/${a.userId}`} /></Td>
+                    <Td className="text-muted">{a.siteName ?? "–"}</Td>
                     <Td>
                       <span title={a.message} className="block max-w-[300px] truncate">{a.message}</span>
                     </Td>
@@ -427,12 +450,14 @@ export default function AlertsPage() {
         )}
         <Pagination page={currentPage} pageSize={pageSize} total={rows.length} onPage={setPage} />
       </Card>
+      )}
 
       <AlertActionModal
         key={action?.key ?? 0}
         action={action?.action ?? null}
         alerts={actionAlerts}
-        onClose={() => setAction(null)}
+        busy={busy}
+        onClose={() => !busy && setAction(null)}
         onConfirm={confirmAction}
       />
       <AlertMapModal alert={mapAlert} onClose={() => setMapAlert(null)} />

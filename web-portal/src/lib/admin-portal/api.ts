@@ -6,6 +6,12 @@
  */
 
 import {
+  fromAlert,
+  fromLiveMapUser,
+  fromOvertimeRequest,
+  type AlertDto,
+  type LiveMapResponse,
+  type OvertimeRequestDto,
   fromAttendanceDay,
   fromAuditLog,
   fromBlockedAttempt,
@@ -430,6 +436,54 @@ export async function exportReport(reportType: string, format: "XLSX" | "PDF", f
 }
 
 export const getReportExport = (id: string) => api.get<ReportExportStatus>(`/reports/exports/${id}`);
+
+/* ---------- Phase 2: overtime ---------- */
+
+/** Every overtime request whose attendance date is in the range (YYYY-MM-DD, inclusive), newest first. */
+export const listOvertime = async (f: { from: string; to: string }) =>
+  (await api.all<OvertimeRequestDto>("/overtime-requests", f)).map(fromOvertimeRequest);
+
+/** POST /overtime-requests/:id/approve | reject. The server refuses your own overtime and anything no longer pending. */
+export const decideOvertime = async (id: string, action: "approve" | "reject", remark?: string) =>
+  fromOvertimeRequest(await api.post<OvertimeRequestDto>(`/overtime-requests/${id}/${action}`, remark ? { remark } : {}));
+
+/** Setting overtime_min_threshold, or null when it can't be read (e.g. the role may not list settings). */
+export async function getOvertimeThreshold(): Promise<number | null> {
+  try {
+    const list = await api.get<{ key: string; value: unknown }[]>("/settings");
+    const v = list.find((x) => x.key === "overtime_min_threshold")?.value;
+    return typeof v === "number" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/* ---------- Phase 2: alerts ---------- */
+
+/** Every alert raised in the range (YYYY-MM-DD, inclusive, business time zone), newest first. */
+export const listAlerts = async (f: { from: string; to: string }) => (await api.all<AlertDto>("/alerts", f)).map(fromAlert);
+
+/** Open alerts for the top-bar bell: the total and the newest few. */
+export async function openAlertsSummary(limit = 6) {
+  const res = await api.page<AlertDto>("/alerts", { status: "OPEN", page: 1, limit });
+  return { total: res.meta.total, latest: res.data.map(fromAlert) };
+}
+
+/** An open alert by id (there is no GET /alerts/:id), for bell links outside the page's date range. */
+export const findOpenAlert = async (id: string) =>
+  (await api.all<AlertDto>("/alerts", { status: "OPEN" })).map(fromAlert).find((a) => a.id === id) ?? null;
+
+/** Both need a remark (1–255 characters). Closing works from OPEN or ACKNOWLEDGED. */
+export const acknowledgeAlert = async (id: string, remark: string) => fromAlert(await api.post<AlertDto>(`/alerts/${id}/acknowledge`, { remark }));
+export const closeAlert = async (id: string, remark: string) => fromAlert(await api.post<AlertDto>(`/alerts/${id}/close`, { remark }));
+
+/* ---------- Phase 2: live map ---------- */
+
+/** Checked-in users with their latest position, plus the sites (with fences) they refer to. */
+export async function getLiveMap(f: { site_id?: string; department_id?: string }) {
+  const res = await api.get<LiveMapResponse>("/live-map", { query: f });
+  return { positions: res.users.map(fromLiveMapUser), sites: res.sites.map(fromSite) };
+}
 
 /* ---------- files ---------- */
 

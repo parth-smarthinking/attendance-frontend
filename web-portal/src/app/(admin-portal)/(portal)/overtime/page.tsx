@@ -8,14 +8,16 @@ import { PageHeader } from "@/components/shared/layout/PageHeader";
 import { Button, Card, EmptyState, KpiCard, Pagination, PersonCell, SearchInput, Select, Table, Tabs, Td, Th, Tr } from "@/components/shared/ui";
 import { RequestStatusBadge } from "@/components/shared/ui/status";
 import { ActionsMenu, DateRangeInput, PageSizeSelect, SortTh, useSort } from "@/components/admin-portal/attendance/controls";
-import { addDays, compare, downloadCsv, inRange } from "@/components/admin-portal/attendance/utils";
+import { addDays, compare, downloadCsv } from "@/components/admin-portal/attendance/utils";
 import { OvertimeDecisionModal, OvertimeDetailModal, type DecisionMode } from "@/components/admin-portal/overtime/OvertimeModals";
+import { LoadState, PageNotice, type Notice } from "@/components/admin-portal/PageNotice";
+import { decideOvertime, getOvertimeThreshold, listOvertime, listUsers } from "@/lib/admin-portal/api";
+import { useRefData } from "@/lib/admin-portal/ref-data";
+import { errorMessage } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { fmtDate, fmtMinutes } from "@/lib/format";
-import { departments, shiftById, shifts, TODAY, userById, users } from "@/lib/mock-data";
-import { OVERTIME_MIN_THRESHOLD, overtimeRequests } from "@/lib/mock-overtime";
-import { getCurrentAdmin } from "@/lib/admin-portal/session";
-import { personName } from "@/lib/phase2-people";
+import { useToday } from "@/lib/today";
+import { useAsync } from "@/lib/use-async";
 import type { OvertimeRequest, RequestStatus } from "@/lib/types";
 
 type StatusTab = Exclude<RequestStatus, "CANCELLED"> | "ALL";
@@ -23,49 +25,60 @@ type SortKey = "date" | "code" | "name" | "worked" | "ot";
 
 const SORT_VALUE: Record<SortKey, (o: OvertimeRequest) => string | number> = {
   date: (o) => o.date,
-  code: (o) => userById(o.userId)?.employeeCode ?? "",
-  name: (o) => userById(o.userId)?.fullName ?? "",
+  code: (o) => o.employeeCode,
+  name: (o) => o.userName,
   worked: (o) => o.workedMinutes,
   ot: (o) => o.overtimeMinutes,
 };
 
-const DEFAULT_FROM = addDays(TODAY, -13);
-const trackedUsers = users.filter((u) => u.isAttendanceTracked);
 const hours = (min: number) => `${(min / 60).toLocaleString("en-IN", { maximumFractionDigits: 1 })} h`;
 
 /** Phase 2 — Overtime requests (BRD 9.4): approve or reject minutes worked beyond the shift's full day. */
 export default function OvertimePage() {
-  const [requests, setRequests] = useState<OvertimeRequest[]>(overtimeRequests);
+  const TODAY = useToday();
+  const DEFAULT_FROM = TODAY ? addDays(TODAY, -13) : "";
+  const [fromState, setFrom] = useState<string | null>(null);
+  const [toState, setTo] = useState<string | null>(null);
+  const from = fromState ?? DEFAULT_FROM;
+  const to = toState ?? TODAY;
+  // The date range is fetched from the server; status, employee, department, shift and search filter it here.
+  const { data, error, loading, reload } = useAsync(
+    () => (from && to ? listOvertime({ from, to }) : new Promise<OvertimeRequest[]>(() => {})),
+    [from, to],
+  );
+  const requests = useMemo(() => data ?? [], [data]);
+  const { data: allUsers } = useAsync(listUsers, []);
+  const trackedUsers = useMemo(() => (allUsers ?? []).filter((u) => u.isAttendanceTracked), [allUsers]);
+  const deptOfUser = useMemo(() => new Map((allUsers ?? []).map((u) => [u.id, u.departmentId])), [allUsers]);
+  const { data: threshold } = useAsync(getOvertimeThreshold, []);
+  const { departments, shifts } = useRefData();
+  const shiftOf = (o: OvertimeRequest) => shifts.find((s) => s.name === o.shiftName);
   const [tab, setTab] = useState<StatusTab>("PENDING");
-  const [from, setFrom] = useState(DEFAULT_FROM);
-  const [to, setTo] = useState(TODAY);
   const [query, setQuery] = useState("");
   const [userId, setUserId] = useState("");
   const [departmentId, setDepartmentId] = useState("");
-  const [shiftId, setShiftId] = useState("");
+  const [shiftName, setShiftName] = useState("");
   const [showFilters, setShowFilters] = useState(true);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
   const [decision, setDecision] = useState<{ mode: DecisionMode; ids: string[]; key: number } | null>(null);
   const [detail, setDetail] = useState<OvertimeRequest | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice>(null);
+  const [busy, setBusy] = useState(false);
   const { sort, onSort } = useSort<SortKey>("date");
 
   // Range + employee + department + shift + search (KPI cards and tab counts ignore the status tab)
   const scoped = useMemo(() => {
     const q = query.trim().toLowerCase();
     return requests.filter((o) => {
-      const u = userById(o.userId);
-      if (!u) return false;
-      if (!inRange(o.date, from, to)) return false;
       if (userId && o.userId !== userId) return false;
-      if (departmentId && u.departmentId !== departmentId) return false;
-      if (shiftId && o.shiftId !== shiftId) return false;
-      if (q && !`${u.fullName} ${u.employeeCode}`.toLowerCase().includes(q)) return false;
+      if (departmentId && deptOfUser.get(o.userId) !== departmentId) return false;
+      if (shiftName && o.shiftName !== shiftName) return false;
+      if (q && !`${o.userName} ${o.employeeCode}`.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [requests, from, to, userId, departmentId, shiftId, query]);
+  }, [requests, userId, departmentId, deptOfUser, shiftName, query]);
 
   const stats = useMemo(() => {
     const by = (s: RequestStatus) => scoped.filter((o) => o.status === s);
@@ -116,56 +129,64 @@ export default function OvertimePage() {
     setPage(1);
   };
   const reset = () => {
-    setFrom(DEFAULT_FROM);
-    setTo(TODAY);
+    setFrom(null);
+    setTo(null);
     setQuery("");
     setUserId("");
     setDepartmentId("");
-    setShiftId("");
+    setShiftName("");
     setPage(1);
   };
-  const filtersActive = query || userId || departmentId || shiftId || from !== DEFAULT_FROM || to !== TODAY;
+  const filtersActive = query || userId || departmentId || shiftName || from !== DEFAULT_FROM || to !== TODAY;
 
   const openDecision = (mode: DecisionMode, ids: string[]) => setDecision({ mode, ids, key: Date.now() });
 
-  const confirmDecision = (remark: string) => {
-    if (!decision) return;
-    const ids = new Set(decision.ids);
-    const status: RequestStatus = decision.mode === "approve" ? "APPROVED" : "REJECTED";
-    const decidedAt = new Date().toISOString();
-    setRequests((list) =>
-      list.map((o) =>
-        ids.has(o.id) && o.status === "PENDING"
-          ? { ...o, status, approverId: getCurrentAdmin().id, approverRemark: remark || null, decidedAt }
-          : o,
-      ),
-    );
-    setSelected((s) => new Set([...s].filter((id) => !ids.has(id))));
-    const n = decision.ids.length;
-    setNotice(`${n} overtime request${n > 1 ? "s" : ""} ${status === "APPROVED" ? "approved" : "rejected"}.`);
+  /** POST /overtime-requests/:id/approve | reject, one request at a time; reports any the server refused. */
+  const confirmDecision = async (remark: string) => {
+    if (!decision || busy) return;
+    const { mode, ids } = decision;
+    setBusy(true);
+    let done = 0;
+    const failed: string[] = [];
+    for (const id of ids) {
+      try {
+        await decideOvertime(id, mode, remark || undefined);
+        done++;
+      } catch (e) {
+        const o = requests.find((r) => r.id === id);
+        failed.push(`${o ? `${o.userName} (${fmtDate(o.date)})` : "A request"}: ${errorMessage(e)}`);
+      }
+    }
+    setBusy(false);
     setDecision(null);
+    setSelected((s) => new Set([...s].filter((id) => !ids.includes(id))));
+    const verb = mode === "approve" ? "approved" : "rejected";
+    if (!failed.length) setNotice({ tone: "success", text: `${done} overtime request${done === 1 ? "" : "s"} ${verb}.` });
+    else
+      setNotice({
+        tone: "error",
+        text: `${done ? `${done} ${verb}. ` : ""}${failed.length} not ${verb}: ${failed.slice(0, 3).join("; ")}${failed.length > 3 ? "; …" : ""}`,
+      });
+    if (done) reload();
   };
 
   const exportRows = (list: OvertimeRequest[]) =>
     downloadCsv(
       `overtime_requests_${from}_${to}.csv`,
       ["Date", "Employee code", "Employee", "Department", "Shift", "Worked (min)", "OT (min)", "Status", "Approver", "Remark", "Decided at"],
-      list.map((o) => {
-        const u = userById(o.userId)!;
-        return [
-          o.date,
-          u.employeeCode,
-          u.fullName,
-          departments.find((d) => d.id === u.departmentId)?.name,
-          shiftById(o.shiftId)?.name,
-          o.workedMinutes,
-          o.overtimeMinutes,
-          o.status,
-          personName(o.approverId),
-          o.approverRemark,
-          o.decidedAt,
-        ];
-      }),
+      list.map((o) => [
+        o.date,
+        o.employeeCode,
+        o.userName,
+        departments.find((d) => d.id === deptOfUser.get(o.userId))?.name,
+        o.shiftName,
+        o.workedMinutes,
+        o.overtimeMinutes,
+        o.status,
+        o.approverName,
+        o.approverRemark,
+        o.decidedAt,
+      ]),
     );
 
   const decisionRequests = decision ? requests.filter((o) => decision.ids.includes(o.id) && o.status === "PENDING") : [];
@@ -174,7 +195,7 @@ export default function OvertimePage() {
     <>
       <PageHeader
         title="Overtime requests"
-        subtitle={`Time worked beyond the shift's full day, over the ${OVERTIME_MIN_THRESHOLD} min threshold. Approve to count it as overtime.`}
+        subtitle={`Time worked beyond the shift's full day${threshold != null ? `, over the ${threshold} min threshold` : ""}. Approve to count it as overtime.`}
         breadcrumbs={[{ label: "Workflows" }, { label: "Overtime requests" }]}
       />
 
@@ -217,16 +238,15 @@ export default function OvertimePage() {
         />
       </div>
 
-      {notice && (
-        <div role="status" className="mt-6 flex items-center gap-2 rounded-[var(--radius-control)] border border-success/30 bg-success-soft px-4 py-2.5 text-[13.5px] text-[#0f7a58]">
-          <Check size={16} />
-          {notice}
-          <button type="button" aria-label="Dismiss" onClick={() => setNotice(null)} className="ml-auto rounded p-0.5 hover:bg-white/60">
-            <X size={15} />
-          </button>
+      <PageNotice notice={notice} onDismiss={() => setNotice(null)} className="mb-0 mt-6" />
+
+      {!data && (
+        <div className="mt-6">
+          <LoadState loading={loading || !TODAY} error={error} onRetry={reload} label="overtime requests" />
         </div>
       )}
 
+      {data && (
       <Card className="mt-6">
         <Tabs
           className="px-4 pt-3"
@@ -250,7 +270,7 @@ export default function OvertimePage() {
               { label: <><X size={14} /> Clear selection</>, onClick: () => setSelected(new Set()), disabled: !selected.size },
             ]}
           />
-          <DateRangeInput from={from} to={to} max={TODAY} onChange={(f, t) => { setFrom(f); setTo(t); setPage(1); }} />
+          <DateRangeInput from={from} to={to} max={TODAY} onChange={(f, t) => { setFrom(f); setTo(t); setPage(1); setSelected(new Set()); }} />
           <SearchInput value={query} onChange={(v) => { setQuery(v); setPage(1); }} placeholder="Search name or code" className="w-60" />
           <div className="ml-auto flex items-center gap-2">
             {selectedPending.length > 0 && (
@@ -268,9 +288,9 @@ export default function OvertimePage() {
             </Button>
             <Button variant={showFilters ? "primary" : "secondary"} onClick={() => setShowFilters(!showFilters)}>
               <Filter size={16} /> Filter
-              {(userId || departmentId || shiftId) && (
+              {(userId || departmentId || shiftName) && (
                 <span className={cn("rounded-full px-1.5 text-[11px]", showFilters ? "bg-white/20" : "bg-primary-soft text-primary")}>
-                  {[userId, departmentId, shiftId].filter(Boolean).length}
+                  {[userId, departmentId, shiftName].filter(Boolean).length}
                 </span>
               )}
             </Button>
@@ -291,10 +311,10 @@ export default function OvertimePage() {
                 <option key={d.id} value={d.id}>{d.name}</option>
               ))}
             </Select>
-            <Select value={shiftId} onChange={(e) => { setShiftId(e.target.value); setPage(1); }} className="w-40" aria-label="Shift">
+            <Select value={shiftName} onChange={(e) => { setShiftName(e.target.value); setPage(1); }} className="w-40" aria-label="Shift">
               <option value="">All shifts</option>
               {shifts.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
+                <option key={s.id} value={s.name}>{s.name}</option>
               ))}
             </Select>
             {filtersActive && (
@@ -303,6 +323,7 @@ export default function OvertimePage() {
               </Button>
             )}
             <div className="ml-auto flex items-center gap-2 text-[13px] text-muted">
+              {loading && <span>Updating…</span>}
               {rows.length} requests
               <PageSizeSelect value={pageSize} onChange={(n) => { setPageSize(n); setPage(1); }} options={[15, 30, 50]} />
             </div>
@@ -341,17 +362,16 @@ export default function OvertimePage() {
             </thead>
             <tbody>
               {pageRows.map((o) => {
-                const u = userById(o.userId)!;
-                const shift = shiftById(o.shiftId);
+                const shift = shiftOf(o);
                 const pending = o.status === "PENDING";
                 const on = selected.has(o.id);
-                const approver = personName(o.approverId);
+                const approver = o.approverName;
                 return (
                   <Tr key={o.id} className={on ? "bg-primary-soft/50 hover:bg-primary-soft/60" : ""}>
                     <Td className="pr-0">
                       <input
                         type="checkbox"
-                        aria-label={`Select overtime of ${u.fullName} on ${o.date}`}
+                        aria-label={`Select overtime of ${o.userName} on ${o.date}`}
                         checked={on}
                         disabled={!pending}
                         onChange={() => toggleRow(o.id)}
@@ -363,12 +383,12 @@ export default function OvertimePage() {
                         {fmtDate(o.date)}
                       </Link>
                     </Td>
-                    <Td className="font-mono text-[12.5px] text-muted">{u.employeeCode}</Td>
+                    <Td className="font-mono text-[12.5px] text-muted">{o.employeeCode}</Td>
                     <Td>
-                      <PersonCell name={u.fullName} size={30} href={`/users/${u.id}`} />
+                      <PersonCell name={o.userName} size={30} href={`/users/${o.userId}`} />
                     </Td>
                     <Td>
-                      <span className="font-medium">{shift?.name ?? "–"}</span>
+                      <span className="font-medium">{o.shiftName ?? "–"}</span>
                       {shift && <span className="block text-[12px] text-muted">{shift.start}–{shift.end}</span>}
                     </Td>
                     <Td>
@@ -409,15 +429,18 @@ export default function OvertimePage() {
         )}
         <Pagination page={currentPage} pageSize={pageSize} total={rows.length} onPage={setPage} />
       </Card>
+      )}
 
       <OvertimeDecisionModal
         key={decision?.key ?? 0}
         mode={decision?.mode ?? null}
         requests={decisionRequests}
-        onClose={() => setDecision(null)}
+        shiftOf={shiftOf}
+        busy={busy}
+        onClose={() => !busy && setDecision(null)}
         onConfirm={confirmDecision}
       />
-      <OvertimeDetailModal request={detail} onClose={() => setDetail(null)} />
+      <OvertimeDetailModal request={detail} shiftOf={shiftOf} onClose={() => setDetail(null)} />
     </>
   );
 }

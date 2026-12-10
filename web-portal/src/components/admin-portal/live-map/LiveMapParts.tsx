@@ -5,35 +5,47 @@ import { Battery, BatteryFull, BatteryLow, BatteryMedium, BatteryWarning, MapPin
 
 import { Badge, IconButton, KeyValue, PersonCell } from "@/components/shared/ui";
 import { StatusBadge } from "@/components/shared/ui/status";
+import { distanceM } from "@/components/shared/map/GeoMap";
 import { MapLink } from "@/components/admin-portal/attendance/controls";
 import { cn } from "@/lib/cn";
 import { fmtTime } from "@/lib/format";
-import { siteById, userById } from "@/lib/mock-data";
-import { isStale, minutesSince, STALE_AFTER_MIN } from "@/lib/mock-livemap";
-import type { LivePosition } from "@/lib/types";
+import type { LivePosition, Site } from "@/lib/types";
 
 export const PIN_GREEN = "#16a477";
 export const PIN_RED = "#d94b55";
+/** The server marks a position stale after this many minutes (BRD 9.4). */
+export const STALE_AFTER_MIN = 30;
+
+/** Inside the check-in site with a fresh position. */
+export const isInside = (p: LivePosition) => p.inside === true && !p.stale;
+/** Has a position, and it is outside the check-in site. */
+export const isOutside = (p: LivePosition) => p.inside === false;
 
 /** BRD 9.4: green inside, red outside or stale (> 30 min). */
-export const pinColor = (p: LivePosition) => (p.insideSiteId && !isStale(p) ? PIN_GREEN : PIN_RED);
+export const pinColor = (p: LivePosition) => (isInside(p) ? PIN_GREEN : PIN_RED);
 
-export function agoLabel(iso: string) {
-  const m = minutesSince(iso);
+/** Metres from the check-in site's centre, when both are known. */
+export const distanceFromSite = (p: LivePosition, site: Site | undefined) =>
+  p.position && site ? Math.round(distanceM(p.position, site.center)) : null;
+
+const minutesBetween = (iso: string, now: number) => Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
+
+/** "5 min ago", measured from `now` (when the data was fetched). */
+export function agoLabel(iso: string, now: number) {
+  const m = minutesBetween(iso, now);
   if (m < 1) return "just now";
   if (m < 60) return `${m} min ago`;
   const h = Math.floor(m / 60);
   return `${h} h ${m % 60} min ago`;
 }
 
-export function LastSeen({ p }: { p: LivePosition }) {
-  const stale = isStale(p);
+export function LastSeen({ p, now }: { p: LivePosition; now: number }) {
   return (
     <span className="block leading-tight">
-      <span className={cn("font-medium", stale ? "text-danger" : "text-ink")}>{agoLabel(p.lastSeenAt)}</span>
+      <span className={cn("font-medium", p.stale ? "text-danger" : "text-ink")}>{agoLabel(p.lastSeenAt, now)}</span>
       <span className="block text-[11.5px] text-muted">
         {fmtTime(p.lastSeenAt)}
-        {stale && " · stale"}
+        {p.stale && " · stale"}
       </span>
     </span>
   );
@@ -50,49 +62,68 @@ export function BatteryCell({ pct }: { pct: number | null }) {
   );
 }
 
-export function InsideBadge({ p }: { p: LivePosition }) {
-  return p.insideSiteId ? (
-    <Badge tone="green" dot>Inside</Badge>
-  ) : (
-    <Badge tone="red" dot>Outside · {p.distanceM.toLocaleString("en-IN")} m</Badge>
-  );
+export function InsideBadge({ p, distance }: { p: LivePosition; distance: number | null }) {
+  if (p.inside === true) return <Badge tone="green" dot>Inside</Badge>;
+  if (p.inside === false)
+    return <Badge tone="red" dot>Outside{distance != null ? ` · ${distance.toLocaleString("en-IN")} m` : ""}</Badge>;
+  return <Badge tone="grey" dot>No position</Badge>;
 }
 
 /** Floating card over the map for the selected employee. */
-export function SelectedPanel({ p, onClear }: { p: LivePosition; onClear: () => void }) {
-  const user = userById(p.userId);
+export function SelectedPanel({
+  p,
+  now,
+  siteById,
+  onClear,
+}: {
+  p: LivePosition;
+  now: number;
+  siteById: (id: string | null | undefined) => Site | undefined;
+  onClear: () => void;
+}) {
   const site = siteById(p.siteId);
-  const inside = siteById(p.insideSiteId);
-  if (!user) return null;
+  const insideSite = siteById(p.insideSiteId);
+  const distance = distanceFromSite(p, site);
+  const where =
+    p.inside === true
+      ? `Inside ${site?.name ?? "site"}`
+      : p.inside === false
+        ? insideSite
+          ? `Inside ${insideSite.name} (another site)`
+          : distance != null
+            ? `${distance.toLocaleString("en-IN")} m from ${site?.name ?? "site"}`
+            : "Outside the site"
+        : "No position yet";
   return (
     <div className="absolute bottom-3 left-3 z-[500] w-[320px] rounded-[var(--radius-card)] border border-line bg-white p-4 shadow-xl">
       <div className="flex items-start justify-between gap-2">
-        <PersonCell name={user.fullName} sub={user.employeeCode} size={34} href={`/users/${user.id}`} />
+        <PersonCell name={p.userName} sub={p.employeeCode} size={34} href={`/users/${p.userId}`} />
         <IconButton aria-label="Clear selection" onClick={onClear} className="-mr-2 -mt-1 h-8 w-8">
           <X size={16} />
         </IconButton>
       </div>
       <div className="mt-2 flex flex-wrap gap-1.5">
         <StatusBadge status={p.status} />
-        <InsideBadge p={p} />
+        <InsideBadge p={p} distance={distance} />
       </div>
-      {!p.locationEnabled && (
+      {p.locationEnabled === false && (
         <p className="mt-2.5 flex items-center gap-1.5 rounded-[6px] bg-warning-soft px-2.5 py-1.5 text-[12.5px] text-[#a86a10]">
           <MapPinOff size={14} /> Location is OFF on the phone. Showing the last known position.
         </p>
       )}
       <div className="mt-2 divide-y divide-line">
         <KeyValue className="py-1.5" label="Checked in at" value={site?.name ?? "–"} />
-        <KeyValue className="py-1.5" label="Now" value={inside ? `Inside ${inside.name}` : `${p.distanceM.toLocaleString("en-IN")} m from ${site?.name ?? "site"}`} />
-        <KeyValue className="py-1.5" label="Last seen" value={<span className={isStale(p) ? "text-danger" : undefined}>{agoLabel(p.lastSeenAt)} · {p.source === "PING" ? "ping" : "check-in"}</span>} />
-        <KeyValue className="py-1.5" label="Accuracy" value={p.accuracyM != null ? `${p.accuracyM} m` : "–"} />
+        <KeyValue className="py-1.5" label="Now" value={where} />
+        <KeyValue className="py-1.5" label="Last seen" value={<span className={p.stale ? "text-danger" : undefined}>{agoLabel(p.lastSeenAt, now)}</span>} />
+        <KeyValue className="py-1.5" label="Position from" value={p.positionAt ? `${fmtTime(p.positionAt)} · ${agoLabel(p.positionAt, now)}` : "–"} />
+        <KeyValue className="py-1.5" label="Accuracy" value={p.accuracyM != null ? `${Math.round(p.accuracyM)} m` : "–"} />
         <KeyValue className="py-1.5" label="Battery" value={<BatteryCell pct={p.batteryPct} />} />
-        <KeyValue className="py-1.5" label="Position" value={<MapLink lat={p.position.lat} lng={p.position.lng} />} />
+        <KeyValue className="py-1.5" label="Position" value={p.position ? <MapLink lat={p.position.lat} lng={p.position.lng} /> : "–"} />
       </div>
       <Link href={`/attendance/${encodeURIComponent(p.attendanceDayId)}`} className="mt-3 block text-center text-[13px] font-medium text-primary hover:underline">
         View today&apos;s attendance
       </Link>
-      {isStale(p) && <p className="mt-1 text-center text-[11.5px] text-muted">No update for more than {STALE_AFTER_MIN} min</p>}
+      {p.stale && <p className="mt-1 text-center text-[11.5px] text-muted">No position update for more than {STALE_AFTER_MIN} min</p>}
     </div>
   );
 }

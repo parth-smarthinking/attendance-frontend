@@ -1,19 +1,22 @@
 /**
  * Convert between API payloads (snake_case, nested refs) and the portal's UI types in
- * lib/types.ts (camelCase, flat ids). Pages keep their current types: swap the mock-data
- * import for an API call plus one of the `from…` mappers here.
+ * lib/types.ts (camelCase, flat ids). lib/admin-portal/api.ts runs every response through one
+ * of the `from…` mappers here.
  */
 
 import type {
   Alert,
+  AnalyticsOverview,
   ApiKey,
   AttendanceDay,
   AuditLog,
   BlockedAttempt,
+  Company,
   Department,
   Device,
   FaceProfile,
   Holiday,
+  HrmsSyncRun,
   LeaveAdjustment,
   LeaveBalance,
   LeaveRequest,
@@ -40,10 +43,13 @@ import type { CreateLeaveTypeRequest, LeaveTypeDto } from "./leave-types";
 import type { LeaveBalanceDto, LeaveRequestDto } from "./leaves";
 import type { RegularizationDto } from "./regularizations";
 import type { FaceProfileDto } from "./face";
+import type { HrmsSyncRunDto } from "./hrms-sync";
+import type { AnalyticsOverviewDto } from "./analytics";
+import type { CompanyDto } from "./companies";
+import type { LiveMapUserDto } from "./live-map";
+import type { OvertimePersonDto, OvertimeRequestDto } from "./overtime";
 import type { ApiKeyDto } from "./api-keys";
 import type { WebhookDeliveryDto, WebhookDto } from "./webhooks";
-import type { LiveMapEntryDto } from "./live-map";
-import type { OvertimeRequestDto } from "./overtime";
 import type { PunchDto } from "./punches";
 import type { SettingDto, SettingKey } from "./settings";
 import type { CreateShiftRequest, ShiftDto } from "./shifts";
@@ -179,16 +185,24 @@ export const fromBlockedAttempt = (b: BlockedAttemptDto): BlockedAttempt => ({
   details: b.details ?? {},
 });
 
+/** The overtime endpoint sends people with camelCase keys; accept either spelling. */
+const otName = (p: OvertimePersonDto | null) => (p ? (p.full_name ?? p.fullName ?? "") : null);
+const otCode = (p: OvertimePersonDto) => p.employee_code ?? p.employeeCode ?? "";
+
 export const fromOvertimeRequest = (o: OvertimeRequestDto): OvertimeRequest => ({
   id: o.id,
   attendanceDayId: o.attendance_day_id,
   userId: o.user.id,
+  userName: otName(o.user) ?? "",
+  employeeCode: otCode(o.user),
   date: o.attendance_date,
-  shiftId: o.shift?.id ?? "",
-  workedMinutes: o.worked_minutes,
+  shiftName: o.shift?.name ?? null,
+  workedMinutes: o.worked_minutes ?? 0,
   overtimeMinutes: o.overtime_minutes,
+  approvedOvertimeMinutes: o.approved_overtime_minutes ?? null,
   status: o.status,
   approverId: o.approver?.id ?? null,
+  approverName: otName(o.approver) || null,
   approverRemark: o.approver_remark,
   requestedAt: o.created_at,
   decidedAt: o.decided_at,
@@ -198,34 +212,38 @@ export const fromAlert = (a: AlertDto): Alert => ({
   id: a.id,
   type: a.alert_type,
   severity: a.severity,
-  userId: a.user.id,
-  siteId: a.site?.id ?? null,
+  userId: a.user_id ?? a.user.id,
+  userName: a.user.full_name,
+  employeeCode: a.user.employee_code,
+  siteId: a.site_id ?? a.site?.id ?? null,
+  siteName: a.site?.name ?? null,
   message: a.message,
-  data: a.data,
-  location: typeof a.data.lat === "number" && typeof a.data.lng === "number" ? { lat: a.data.lat, lng: a.data.lng } : null,
+  data: a.data ?? {},
   status: a.status,
   createdAt: a.created_at,
-  acknowledgedBy: a.acknowledged_by?.id ?? null,
+  acknowledgedBy: a.acknowledged_by ?? a.acknowledged_by_user?.id ?? null,
+  acknowledgedByName: a.acknowledged_by_user?.full_name ?? null,
   acknowledgedAt: a.acknowledged_at,
+  closedAt: a.closed_at,
   remark: a.remark,
-  closedBy: a.closed_by?.id ?? null,
-  closedAt: a.closed_at ?? null,
-  closeRemark: a.close_remark ?? null,
 });
 
-export const fromLiveMapEntry = (e: LiveMapEntryDto): LivePosition => ({
+export const fromLiveMapUser = (e: LiveMapUserDto): LivePosition => ({
   userId: e.user.id,
+  userName: e.user.full_name,
+  employeeCode: e.user.employee_code,
   attendanceDayId: e.attendance_day_id,
   status: e.status,
-  siteId: e.site.id,
-  insideSiteId: e.inside_site?.id ?? null,
-  distanceM: e.distance_from_site_m,
-  position: e.position,
+  siteId: e.site_id,
+  insideSiteId: e.inside_site_id,
+  inside: e.inside,
+  stale: e.stale,
+  position: e.latitude != null && e.longitude != null ? { lat: e.latitude, lng: e.longitude } : null,
+  positionAt: e.position_at,
   accuracyM: e.accuracy_m,
   lastSeenAt: e.last_seen_at,
   batteryPct: e.battery_pct,
   locationEnabled: e.location_enabled,
-  source: e.source,
 });
 
 export const fromHoliday = (h: HolidayDto): Holiday => ({
@@ -446,6 +464,66 @@ export const fromFaceProfile = (f: FaceProfileDto, userId: string): FaceProfile 
   enrolledById: f.status === "RESET" ? null : f.enrolled_by,
   updatedAt: f.updated_at,
   modelVersion: f.model_version,
+});
+
+export const fromHrmsSyncRun = (r: HrmsSyncRunDto): HrmsSyncRun => ({
+  id: r.id,
+  source: r.source,
+  fileName: r.file_name,
+  status: r.status,
+  startedAt: r.started_at,
+  finishedAt: r.finished_at,
+  startedBy: r.started_by?.full_name ?? null,
+  counts: {
+    totalRows: r.counts.total_rows,
+    created: r.counts.created,
+    updated: r.counts.updated,
+    deactivated: r.counts.deactivated,
+    reactivated: r.counts.reactivated,
+    unchanged: r.counts.unchanged,
+    errors: r.counts.errors,
+  },
+  error: r.error,
+  rows: (r.rows ?? []).map((x) => ({ row: x.row, employeeCode: x.employee_code, result: x.result, message: x.message })),
+});
+
+export const fromAnalyticsOverview = (a: AnalyticsOverviewDto): AnalyticsOverview => ({
+  from: a.from,
+  to: a.to,
+  scope: a.scope,
+  totals: {
+    employees: a.totals.employees,
+    attendancePct: a.totals.attendance_pct,
+    latePct: a.totals.late_pct,
+    lateCount: a.totals.late_count,
+    blockedAttempts: a.totals.blocked_attempts,
+  },
+  months: a.months.map((m) => ({
+    month: m.month,
+    attendancePct: m.attendance_pct,
+    latePct: m.late_pct,
+    lateCount: m.late_count,
+    blockedAttempts: m.blocked_attempts,
+  })),
+  departments: a.departments.map((d) => ({
+    departmentId: d.department_id,
+    departmentName: d.department_name,
+    employees: d.employees,
+    attendancePct: d.attendance_pct,
+    latePct: d.late_pct,
+    lateCount: d.late_count,
+  })),
+  blockedByReason: a.blocked_by_reason.map((r) => ({ reason: r.reason, count: r.count })),
+});
+
+export const fromCompany = (c: CompanyDto): Company => ({
+  id: c.id,
+  code: c.code,
+  name: c.name,
+  isDefault: c.is_default,
+  isActive: c.is_active,
+  people: c.people_count,
+  createdAt: c.created_at,
 });
 
 export const fromApiKey = (k: ApiKeyDto): ApiKey => ({
