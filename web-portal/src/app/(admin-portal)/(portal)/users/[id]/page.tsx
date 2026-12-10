@@ -11,12 +11,14 @@ import { ActiveBadge, DeviceBadge, StatusBadge } from "@/components/shared/ui/st
 import { UserForm } from "@/components/admin-portal/users/UserForm";
 import { errorNotice, LoadState, PageNotice, type Notice } from "@/components/admin-portal/PageNotice";
 import { UserStatusModal } from "@/components/admin-portal/users/UserStatusModal";
+import { FaceTab } from "@/components/admin-portal/face/FaceTab";
 import { fmtDate, fmtDateOfIso, fmtDateTime, fmtMinutes, fmtPlatform, fmtRole, fmtTime, fmtWeekday } from "@/lib/format";
 import { activateUser, deactivateUser, getUser, toUserRow } from "@/lib/admin-portal/api";
+import { useCurrentAdmin } from "@/lib/admin-portal/session";
 import { isApiError, type UserDetailDto } from "@/lib/api";
 import { useAsync } from "@/lib/use-async";
 
-type Tab = "profile" | "history" | "devices" | "attendance";
+type Tab = "profile" | "history" | "devices" | "attendance" | "face";
 
 interface HistoryRow {
   kind: "Site" | "Shift";
@@ -41,7 +43,7 @@ function historyOf(u: UserDetailDto): HistoryRow[] {
   ];
 }
 
-/** W8 — User detail + edit. */
+/** W8 — User detail + edit. W18 — Face tab (Admin, Super Admin). */
 export default function UserDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -54,6 +56,8 @@ export default function UserDetailPage() {
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
+  const admin = useCurrentAdmin();
+  const canFace = admin.role === "SUPER_ADMIN" || admin.role === "ADMIN";
   const notFound = isApiError(error) && (error.code === "NOT_FOUND" || error.code === "VALIDATION_ERROR");
 
   if (!user && !notFound) {
@@ -150,6 +154,7 @@ export default function UserDetailPage() {
             { value: "history", label: "Sites & shift history", count: history.length },
             { value: "devices", label: "Device history", count: userDevices.length },
             { value: "attendance", label: "Last 30 days attendance" },
+            ...(canFace ? [{ value: "face" as const, label: "Face" }] : []),
           ]}
         />
       </Card>
@@ -288,6 +293,8 @@ export default function UserDetailPage() {
           </Table>
         </Card>
       )}
+
+      {tab === "face" && canFace && <FaceTab user={user} onNotice={setNotice} />}
 
       <UserStatusModal user={confirm ? user : null} onClose={() => setConfirm(false)} onConfirm={toggleStatus} busy={busy} />
     </>

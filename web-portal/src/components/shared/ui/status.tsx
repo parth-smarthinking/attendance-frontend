@@ -1,6 +1,6 @@
 "use client";
 
-import type { AlertSeverity, AlertStatus, AlertType, AttendanceStatus, BlockReason, DeviceStatus, LeaveRequestStatus, PunchReview, RegularizationType, RequestStatus } from "@/lib/types";
+import type { AlertSeverity, AlertStatus, AlertType, AttendanceStatus, BlockReason, DeviceStatus, FaceProfileStatus, LeaveRequestStatus, PunchReview, RegularizationType, RequestStatus } from "@/lib/types";
 import { humanize } from "@/lib/format";
 
 import { Badge, type Tone } from "./index";
@@ -110,4 +110,14 @@ export const REGULARIZATION_TYPE_META: Record<RegularizationType, { label: strin
 export function RegularizationTypeBadge({ type }: { type: RegularizationType }) {
   const m = REGULARIZATION_TYPE_META[type];
   return <Badge tone={m.tone}>{m.label}</Badge>;
+}
+
+export const FACE_STATUS_META: Record<FaceProfileStatus, { label: string; tone: Tone }> = {
+  NOT_ENROLLED: { label: "Not enrolled", tone: "grey" },
+  ENROLLED: { label: "Enrolled", tone: "green" },
+  NEEDS_REENROLMENT: { label: "Needs re-enrolment", tone: "amber" },
+};
+export function FaceStatusBadge({ status }: { status: FaceProfileStatus }) {
+  const m = FACE_STATUS_META[status];
+  return <Badge tone={m.tone} dot>{m.label}</Badge>;
 }
