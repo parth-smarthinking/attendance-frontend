@@ -12,6 +12,7 @@ import {
   FilePenLine,
   Fingerprint,
   History,
+  KeyRound,
   Layers,
   LayoutDashboard,
   MapPin,
@@ -21,6 +22,7 @@ import {
   Timer,
   Users,
   WalletCards,
+  Webhook,
   type LucideIcon,
 } from "lucide-react";
 
@@ -71,10 +73,6 @@ export const NAV: { section: string; items: NavItem[] }[] = [
     ],
   },
   {
-    section: "Integrations",
-    items: [{ href: "/hrms-sync", label: "HRMS sync", icon: CloudCog, roles: ["SUPER_ADMIN"] }],
-  },
-  {
     section: "Insights",
     items: [
       { href: "/analytics", label: "Analytics", icon: ChartLine, roles: ["SUPER_ADMIN", "ADMIN", "MANAGER"] },
@@ -82,6 +80,14 @@ export const NAV: { section: string; items: NavItem[] }[] = [
       { href: "/settings", label: "Settings", icon: Settings, roles: ["SUPER_ADMIN"] },
       { href: "/companies", label: "Companies", icon: Building2, roles: ["SUPER_ADMIN"] },
       { href: "/audit-log", label: "Audit Log", icon: History, roles: ["SUPER_ADMIN", "ADMIN"] },
+    ],
+  },
+  {
+    section: "Integrations",
+    items: [
+      { href: "/integrations/api-keys", label: "API Keys", icon: KeyRound, roles: ["SUPER_ADMIN"] },
+      { href: "/integrations/webhooks", label: "Webhooks", icon: Webhook, roles: ["SUPER_ADMIN"] },
+      { href: "/hrms-sync", label: "HRMS sync", icon: CloudCog, roles: ["SUPER_ADMIN"] },
     ],
   },
 ];

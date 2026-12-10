@@ -18,6 +18,8 @@ export * from "./leaves";
 export * from "./leave-types";
 export * from "./regularizations";
 export * from "./face";
+export * from "./api-keys";
+export * from "./webhooks";
 export * from "./departments";
 export * from "./reports";
 export * from "./settings";

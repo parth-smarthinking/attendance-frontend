@@ -497,3 +497,70 @@ export interface Company {
   people: number;
   createdAt: string;
 }
+
+/* ---------- Integrations: API keys (Phase 3) ---------- */
+
+/** What an outside system (payroll, HRMS) may read with the key. Keys are read-only. */
+export type ApiKeyScope = "ATTENDANCE_READ" | "USERS_READ" | "LEAVES_READ" | "REPORTS_READ";
+export type ApiKeyStatus = "ACTIVE" | "REVOKED" | "EXPIRED";
+
+export interface ApiKey {
+  id: string;
+  name: string;
+  /** The start of the key, e.g. "wt_live_3f9a". The full key is only shown once, when created. */
+  prefix: string;
+  scopes: ApiKeyScope[];
+  status: ApiKeyStatus;
+  createdAt: string;
+  createdBy: string | null;
+  /** null = never expires. */
+  expiresAt: string | null;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+  revokedBy: string | null;
+  revokeReason: string | null;
+}
+
+/* ---------- Integrations: webhooks (Phase 3) ---------- */
+
+export type WebhookEvent =
+  | "punch.created"
+  | "attendance.day_closed"
+  | "regularization.approved"
+  | "leave.approved"
+  | "leave.rejected"
+  | "overtime.approved"
+  | "user.created"
+  | "user.deactivated"
+  | "device.approved";
+
+export interface Webhook {
+  id: string;
+  url: string;
+  events: WebhookEvent[];
+  isActive: boolean;
+  /** Start of the signing secret, e.g. "whsec_7d2a". The full secret is only shown once. */
+  secretPrefix: string;
+  createdAt: string;
+  createdBy: string | null;
+  lastDelivery: { at: string; success: boolean; httpStatus: number | null } | null;
+}
+
+/** One attempt to send an event (with its retries) to a webhook. */
+export interface WebhookDelivery {
+  id: string;
+  webhookId: string;
+  /** "webhook.test" for Send test. */
+  event: WebhookEvent | "webhook.test";
+  eventId: string;
+  at: string;
+  success: boolean;
+  /** null = no answer (timeout, connection refused). */
+  httpStatus: number | null;
+  error: string | null;
+  durationMs: number;
+  attempts: number;
+  requestHeaders: Record<string, string>;
+  requestBody: string;
+  responseBody: string | null;
+}
