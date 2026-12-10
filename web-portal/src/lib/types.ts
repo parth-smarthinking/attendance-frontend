@@ -382,3 +382,29 @@ export interface Regularization {
   decidedAt: string | null;
   remark: string | null;
 }
+
+/* ---------- Face enrolment (Phase 3) ---------- */
+
+export type FaceProfileStatus = "NOT_ENROLLED" | "ENROLLED" | "NEEDS_REENROLMENT";
+/** The 3 reference photos, in enrolment order. */
+export type FacePose = "FRONT" | "LEFT" | "RIGHT";
+
+export interface FacePhoto {
+  pose: FacePose;
+  /** Signed link to the stored photo; null when the image isn't available. */
+  url: string | null;
+  capturedAt: string;
+}
+
+export interface FaceProfile {
+  userId: string;
+  status: FaceProfileStatus;
+  /** Empty when not enrolled, otherwise one per pose. */
+  photos: FacePhoto[];
+  enrolledAt: string | null;
+  enrolledBy: string | null;
+  /** Why the last re-enrolment was done (null for a first enrolment). */
+  reenrolReason: string | null;
+  /** Why the system asks for re-enrolment (NEEDS_REENROLMENT only). */
+  attentionReason: string | null;
+}
