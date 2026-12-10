@@ -131,3 +131,12 @@ export function ApiKeyStatusBadge({ status }: { status: ApiKeyStatus }) {
   const m = API_KEY_STATUS_META[status];
   return <Badge tone={m.tone} dot>{m.label}</Badge>;
 }
+
+export function WebhookStatusBadge({ active }: { active: boolean }) {
+  return active ? <Badge tone="green" dot>Active</Badge> : <Badge tone="amber" dot>Paused</Badge>;
+}
+
+/** Result of a webhook delivery: "✓ 200", "✗ 500" or "✗ Timeout". */
+export function DeliveryResultBadge({ success, httpStatus }: { success: boolean; httpStatus: number | null }) {
+  return <Badge tone={success ? "green" : "red"}>{success ? "✓" : "✗"} {httpStatus ?? "Timeout"}</Badge>;
+}
