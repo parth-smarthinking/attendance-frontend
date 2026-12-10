@@ -1,6 +1,6 @@
 "use client";
 
-import type { AlertSeverity, AlertStatus, AlertType, ApiKeyStatus, AttendanceStatus, BlockReason, DeviceStatus, FaceProfileStatus, HrmsRowResult, HrmsSyncSource, HrmsSyncStatus, LeaveRequestStatus, PunchReview, RegularizationType, RequestStatus } from "@/lib/types";
+import type { AlertSeverity, AlertStatus, AlertType, AttendanceStatus, BlockReason, DeviceStatus, FaceProfileStatus, LeaveRequestStatus, PunchReview, RegularizationType, RequestStatus } from "@/lib/types";
 import { humanize } from "@/lib/format";
 
 import { Badge, type Tone } from "./index";
@@ -104,7 +104,6 @@ export function LeaveStatusBadge({ status }: { status: LeaveRequestStatus }) {
 export const REGULARIZATION_TYPE_META: Record<RegularizationType, { label: string; tone: Tone }> = {
   MISSED_CHECK_IN: { label: "Missed check-in", tone: "amber" },
   MISSED_CHECK_OUT: { label: "Missed check-out", tone: "purple" },
-  MISSED_BOTH: { label: "Missed both", tone: "red" },
   WRONG_TIME: { label: "Wrong time", tone: "blue" },
 };
 export function RegularizationTypeBadge({ type }: { type: RegularizationType }) {
@@ -115,48 +114,9 @@ export function RegularizationTypeBadge({ type }: { type: RegularizationType }) 
 export const FACE_STATUS_META: Record<FaceProfileStatus, { label: string; tone: Tone }> = {
   NOT_ENROLLED: { label: "Not enrolled", tone: "grey" },
   ENROLLED: { label: "Enrolled", tone: "green" },
-  NEEDS_REENROLMENT: { label: "Needs re-enrolment", tone: "amber" },
+  PENDING: { label: "Waiting for approval", tone: "amber" },
 };
 export function FaceStatusBadge({ status }: { status: FaceProfileStatus }) {
   const m = FACE_STATUS_META[status];
   return <Badge tone={m.tone} dot>{m.label}</Badge>;
-}
-
-/* HRMS sync (W21). */
-export const HRMS_RESULT_META: Record<HrmsRowResult, { label: string; tone: Tone }> = {
-  CREATED: { label: "Created", tone: "green" },
-  UPDATED: { label: "Updated", tone: "blue" },
-  DEACTIVATED: { label: "Deactivated", tone: "orange" },
-  REACTIVATED: { label: "Reactivated", tone: "purple" },
-  UNCHANGED: { label: "Unchanged", tone: "grey" },
-  ERROR: { label: "Error", tone: "red" },
-};
-export function HrmsResultBadge({ result }: { result: HrmsRowResult }) {
-  const m = HRMS_RESULT_META[result];
-  return <Badge tone={m.tone}>{m.label}</Badge>;
-}
-
-export function HrmsRunStatusBadge({ status }: { status: HrmsSyncStatus }) {
-  return <Badge tone={status === "COMPLETED" ? "green" : "red"} dot>{status === "COMPLETED" ? "Completed" : "Failed"}</Badge>;
-}
-
-export const HRMS_SOURCE_LABEL: Record<HrmsSyncSource, string> = { UPLOAD: "Upload", API: "HRMS API", INBOX: "Nightly inbox" };
-
-export const API_KEY_STATUS_META: Record<ApiKeyStatus, { label: string; tone: Tone }> = {
-  ACTIVE: { label: "Active", tone: "green" },
-  REVOKED: { label: "Revoked", tone: "red" },
-  EXPIRED: { label: "Expired", tone: "grey" },
-};
-export function ApiKeyStatusBadge({ status }: { status: ApiKeyStatus }) {
-  const m = API_KEY_STATUS_META[status];
-  return <Badge tone={m.tone} dot>{m.label}</Badge>;
-}
-
-export function WebhookStatusBadge({ active }: { active: boolean }) {
-  return active ? <Badge tone="green" dot>Active</Badge> : <Badge tone="amber" dot>Paused</Badge>;
-}
-
-/** Result of a webhook delivery: "✓ 200", "✗ 500" or "✗ Timeout". */
-export function DeliveryResultBadge({ success, httpStatus }: { success: boolean; httpStatus: number | null }) {
-  return <Badge tone={success ? "green" : "red"}>{success ? "✓" : "✗"} {httpStatus ?? "Timeout"}</Badge>;
 }

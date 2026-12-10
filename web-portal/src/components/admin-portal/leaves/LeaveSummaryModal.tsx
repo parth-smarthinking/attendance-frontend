@@ -74,7 +74,7 @@ function Body({ row, canAdjust, onClose, onChange }: { row: LeaveBalanceRow; can
 
       <p className="mb-1.5 mt-5 text-[13px] font-medium text-ink">Changes made by HR in {row.year}</p>
       <div className="rounded-[var(--radius-control)] border border-line">
-        <AdjustmentHistory userId={row.user.id} year={row.year} />
+        <AdjustmentHistory balance={row} />
       </div>
 
       <div className="-mx-5 -mb-4 mt-5 flex justify-end gap-2 border-t border-line px-5 py-3">

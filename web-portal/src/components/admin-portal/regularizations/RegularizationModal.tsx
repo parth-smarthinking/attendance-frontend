@@ -6,9 +6,10 @@ import { ArrowRight, Check, Info, X } from "lucide-react";
 import { fmtClock } from "@/components/admin-portal/shifts/shift-utils";
 import { Button, Field, KeyValue, Modal, Textarea } from "@/components/shared/ui";
 import { LeaveStatusBadge, RegularizationTypeBadge } from "@/components/shared/ui/status";
-import type { RegularizationDecision, RegularizationRow } from "@/lib/admin-portal/regularizations";
+import { loadRecordedTimes, type RegularizationDecision, type RegularizationRow } from "@/lib/admin-portal/regularizations";
 import { cn } from "@/lib/cn";
 import { fmtDateTime, fmtLongDate } from "@/lib/format";
+import { useAsync } from "@/lib/use-async";
 
 export type RegularizationModalMode = "view" | RegularizationDecision;
 
@@ -67,6 +68,9 @@ function Body({
   const { mode, request: r } = target;
   const pending = r.status === "PENDING";
   const invalid = mode === "reject" && remark.trim().length < 3;
+  // What the attendance day has now (no day record yet = nothing recorded).
+  const recorded = useAsync(() => (r.attendanceDayId ? loadRecordedTimes(r.attendanceDayId) : Promise.resolve({ in: null, out: null })), [r.attendanceDayId]);
+  const rec = recorded.data;
 
   return (
     <>
@@ -83,19 +87,25 @@ function Body({
       <div className="mb-4 overflow-hidden rounded-[var(--radius-control)] border border-line text-[13.5px]">
         <div className="grid grid-cols-[110px_1fr_24px_1fr] bg-[#f8fafd] px-4 py-2 text-[12px] font-semibold uppercase tracking-wide text-muted">
           <span />
-          <span>Recorded</span>
+          <span>{pending ? "Recorded" : "Attendance now"}</span>
           <span />
           <span>Requested</span>
         </div>
         {(
           [
-            ["Check-in", r.recordedIn, r.requestedIn],
-            ["Check-out", r.recordedOut, r.requestedOut],
+            ["Check-in", rec?.in ?? null, r.requestedIn],
+            ["Check-out", rec?.out ?? null, r.requestedOut],
           ] as const
-        ).map(([label, rec, req]) => (
+        ).map(([label, now, req]) => (
           <div key={label} className="grid grid-cols-[110px_1fr_24px_1fr] items-center border-t border-line px-4 py-2.5">
             <span className="font-medium text-ink">{label}</span>
-            <span className={cn(rec ? "text-ink" : "text-danger", req && rec && "text-muted line-through")}>{clock(rec) ?? "Missing"}</span>
+            {recorded.loading && !rec ? (
+              <span className="text-subtle">…</span>
+            ) : recorded.error ? (
+              <span className="text-subtle">Couldn&apos;t load</span>
+            ) : (
+              <span className={cn(now ? "text-ink" : pending ? "text-danger" : "text-subtle", pending && req && now && "text-muted line-through")}>{clock(now) ?? "Missing"}</span>
+            )}
             <span className="text-subtle">{req && <ArrowRight size={14} />}</span>
             <span className={req ? "font-semibold text-primary" : "text-subtle"}>{clock(req) ?? "No change"}</span>
           </div>

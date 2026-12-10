@@ -1,101 +1,107 @@
 /**
- * Leave payloads (Phase 2). Used by W18 Leave requests and W19 Leave balances.
- * One kind of leave: every employee gets 15 days a year, credited 1.25 per month.
- * Not in the BRD yet: the shapes are a proposal for the backend team to confirm.
+ * Leave payloads (Phase 2, BRD 9.3). Used by Leave requests and Leave balances.
+ *
+ * Balances are kept per employee, leave type and year. The yearly quota is credited in full on the
+ * first balance of the year (no monthly credit), and adjustments are whole or half days.
+ *
+ * Nested people (`user`, `approver`) come straight from the database query, so their keys are
+ * camelCase (fullName, employeeCode), unlike the rest of the payload.
  */
 
 import type { HalfDaySession, LeaveRequestStatus } from "@/lib/types";
 
-import type { Id, IsoDate, IsoDateTime, IsoMonth, ListQuery, UserRef } from "./common";
+import type { DateRangeQuery, Id, IsoDate, IsoDateTime, ListQuery } from "./common";
+import type { LeaveTypeDto } from "./leave-types";
 
-/* ---------- GET /leave-requests ---------- */
+/** A person as the leave and regularization endpoints send it. */
+export interface PersonDto {
+  id: Id;
+  fullName: string;
+  employeeCode: string;
+  department: { id?: Id; name: string } | null;
+}
 
-export interface LeaveRequestListQuery extends ListQuery {
+/* ---------- GET /leave-requests (paged) ---------- */
+
+export interface LeaveRequestListQuery extends ListQuery, DateRangeQuery {
   status?: LeaveRequestStatus;
-  department_id?: Id;
   user_id?: Id;
-  /** Requests whose leave overlaps this range. */
-  from?: IsoDate;
-  to?: IsoDate;
+  leave_type_id?: Id;
 }
 
 export interface LeaveRequestDto {
   id: Id;
-  user: UserRef;
-  department: { id: Id; name: string } | null;
-  applied_at: IsoDateTime;
+  user: PersonDto;
+  leave_type: LeaveTypeDto;
   from_date: IsoDate;
   to_date: IsoDate;
+  is_half_day: boolean;
+  half_day_part: HalfDaySession | null;
   /** Working days charged, after week-offs and holidays (0.5 for a half day). */
   days: number;
-  /** Only when from_date = to_date. */
-  half_day: HalfDaySession | null;
   reason: string;
-  attachment: { key: string; file_name: string; size_bytes: number; mime_type: string } | null;
+  /** Private storage key of the attached image ("leave-attachments/…"); open it with GET /files/signed-url. */
+  attachment_key: string | null;
   status: LeaveRequestStatus;
-  /** The manager the request waits on, or whoever decided it. */
-  approver: { id: Id; full_name: string } | null;
+  /** Whoever decided it (null while pending). */
+  approver: PersonDto | null;
+  approver_remark: string | null;
   decided_at: IsoDateTime | null;
-  remark: string | null;
+  created_at: IsoDateTime;
 }
 
-/* ---------- POST /leave-requests/:id/approve | reject ---------- */
+/* ---------- POST /leave-requests/:id/approve | reject  (response { data }) ---------- */
 
-/** Remark optional on approve, required (3-255 characters) on reject. */
+/** Remark optional on approve, required (1-255 characters) on reject. */
 export interface LeaveDecisionRequest {
-  remark?: string | null;
+  remark?: string;
 }
 export type LeaveDecisionResponse = LeaveRequestDto;
 
-/* ---------- GET /leave-balances?year=2026  (W19 Leave balances) ---------- */
+/* ---------- GET /leave-balances?year=&leave_type_id= (paged) ---------- */
 
 export interface LeaveBalanceListQuery extends ListQuery {
-  /** Leave year, defaults to the current one. */
+  /** Defaults to the current business year. */
   year?: number;
-  department_id?: Id;
   user_id?: Id;
+  leave_type_id?: Id;
 }
 
-/** One employee's leave for the year. balance = opening + credited - used + adjusted. */
+/** One employee's leave of one type for a year. balance = opening + credited - used + adjusted. */
 export interface LeaveBalanceDto {
-  user: UserRef;
-  department: { id: Id; name: string } | null;
+  id: Id;
+  user: PersonDto;
+  leave_type: LeaveTypeDto;
   year: number;
-  /** Carried forward from last year (0 under the current policy). */
+  /** Carried forward from last year, up to the type's carry_forward_max. */
   opening: number;
-  /** Credited so far this year: 1.25 per month, 15 by December. */
+  /** The yearly quota, credited when the year's balance is created. */
   credited: number;
-  /** The latest monthly credit (Remark column), null before the first credit of the year. */
-  last_credit: { month: IsoMonth; days: number } | null;
   /** Approved leave taken this year. */
   used: number;
   /** Net manual adjustments (+ / -). */
   adjusted: number;
-  /** Net manual adjustments made in the month of last_credit (Remark column). */
-  adjusted_this_month: number;
   balance: number;
 }
 
-/* ---------- POST /leave-balances/adjust  (Admin) ---------- */
+/* ---------- POST /leave-balances/adjust  (Admin, response { data }) ---------- */
 
 export interface LeaveBalanceAdjustRequest {
   user_id: Id;
+  leave_type_id: Id;
   year: number;
-  /** Signed, in steps of 0.25: +1.25 adds one month of leave, -1 deducts one day. */
+  /** Signed, non-zero, in whole or half days. The balance can't go below zero. */
   days: number;
-  /** Required, 3-255 characters. Saved in the audit log. */
+  /** Required, 1-255 characters. Saved in the audit log. */
   reason: string;
 }
-export type LeaveBalanceAdjustResponse = LeaveBalanceDto;
-
-/* ---------- GET /leave-balances/adjustments?user_id=&year= ---------- */
-
-export interface LeaveAdjustmentDto {
+export interface LeaveBalanceAdjustResponse {
   id: Id;
-  user_id: Id;
-  year: number;
-  days: number;
-  reason: string;
-  adjusted_by: { id: Id; full_name: string } | null;
-  created_at: IsoDateTime;
+  balance: number;
 }
+
+/*
+ * Adjustment history: no dedicated endpoint. Each adjustment is an audit entry
+ * (GET /audit-logs?entity_type=leave_balance&entity_id=<balance id>, action ADJUST) whose
+ * before / after rows carry `adjusted`; the change is after.adjusted - before.adjusted.
+ */

@@ -6,6 +6,10 @@ const dateFmt = new Intl.DateTimeFormat("en-IN", { timeZone: TZ, day: "2-digit",
 const dateTimeFmt = new Intl.DateTimeFormat("en-IN", { timeZone: TZ, day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: true });
 const longDateFmt = new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const weekdayFmt = new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", weekday: "short" });
+const businessYmdFmt = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** Today's business date in IST, YYYY-MM-DD. */
+export const businessToday = (d = new Date()) => businessYmdFmt.format(d);
 
 export const fmtTime = (iso: string | null | undefined) => (iso ? timeFmt.format(new Date(iso)).toUpperCase() : "–");
 export const fmtDateTime = (iso: string | null | undefined) => (iso ? dateTimeFmt.format(new Date(iso)) : "–");

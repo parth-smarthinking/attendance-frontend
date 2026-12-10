@@ -294,11 +294,11 @@ export type LeaveRequestStatus = RequestStatus;
 /** Which half of a single day is taken as leave. */
 export type HalfDaySession = "FIRST_HALF" | "SECOND_HALF";
 
+/** A leave attachment: an image (JPEG / PNG) in private storage, opened through a signed link. */
 export interface LeaveAttachment {
   key: string;
+  /** Shown name, e.g. "Attachment.jpg" (the server keeps no original file name). */
   fileName: string;
-  sizeBytes: number;
-  mimeType: string;
 }
 
 export interface LeaveRequest {
@@ -320,16 +320,16 @@ export interface LeaveRequest {
 
 /** One employee's leave for a year. balance = opening + credited - used + adjusted. */
 export interface LeaveBalance {
+  /** The balance record (adjustment history is looked up by it). */
+  id: string;
   userId: string;
+  leaveTypeId: string;
   year: number;
   opening: number;
+  /** The yearly quota, given at the start of the year. */
   credited: number;
-  /** Latest monthly credit: month as YYYY-MM. */
-  lastCredit: { month: string; days: number } | null;
   used: number;
   adjusted: number;
-  /** HR changes made in the month of lastCredit. */
-  adjustedThisMonth: number;
   balance: number;
 }
 
@@ -344,8 +344,11 @@ export interface LeaveAdjustment {
   createdAt: string;
 }
 
-/** When a leave application must carry a document (e.g. a medical certificate). */
-export type AttachmentRule = "NONE" | "OPTIONAL" | "REQUIRED_ABOVE_DAYS" | "ALWAYS";
+/**
+ * When a leave application must carry a document (e.g. a medical certificate). The backend keeps one
+ * number, requires_attachment_after_days: null = never, 0 = always, N = above N days.
+ */
+export type AttachmentRule = "NONE" | "REQUIRED_ABOVE_DAYS" | "ALWAYS";
 
 export interface LeaveType {
   id: string;
@@ -363,19 +366,19 @@ export interface LeaveType {
 
 /* ---------- Regularization (Phase 2) ---------- */
 
-export type RegularizationType = "MISSED_CHECK_IN" | "MISSED_CHECK_OUT" | "MISSED_BOTH" | "WRONG_TIME";
+export type RegularizationType = "MISSED_CHECK_IN" | "MISSED_CHECK_OUT" | "WRONG_TIME";
 
 export interface Regularization {
   id: string;
   userId: string;
   requestedAt: string;
   date: string;
+  /** The day record (for the recorded times), when one exists. */
+  attendanceDayId: string | null;
   type: RegularizationType;
   /** IST, HH:mm. */
   requestedIn: string | null;
   requestedOut: string | null;
-  recordedIn: string | null;
-  recordedOut: string | null;
   reason: string;
   status: RequestStatus;
   approverId: string | null;
@@ -385,74 +388,31 @@ export interface Regularization {
 
 /* ---------- Face enrolment (Phase 3) ---------- */
 
-export type FaceProfileStatus = "NOT_ENROLLED" | "ENROLLED" | "NEEDS_REENROLMENT";
+/** PENDING = photos captured, waiting for approval (not used by the portal's own enrolment). */
+export type FaceProfileStatus = "NOT_ENROLLED" | "PENDING" | "ENROLLED";
 /** The 3 reference photos, in enrolment order. */
 export type FacePose = "FRONT" | "LEFT" | "RIGHT";
-
-export interface FacePhoto {
-  pose: FacePose;
-  /** Signed link to the stored photo; null when the image isn't available. */
-  url: string | null;
-  capturedAt: string;
-}
 
 export interface FaceProfile {
   userId: string;
   status: FaceProfileStatus;
-  /** Empty when not enrolled, otherwise one per pose. */
-  photos: FacePhoto[];
+  /** The profile existed and was reset (status is NOT_ENROLLED). */
+  wasReset: boolean;
   enrolledAt: string | null;
-  enrolledBy: string | null;
-  /** Why the last re-enrolment was done (null for a first enrolment). */
-  reenrolReason: string | null;
-  /** Why the system asks for re-enrolment (NEEDS_REENROLMENT only). */
-  attentionReason: string | null;
-}
-
-/* ---------- HRMS sync (Phase 3, W21) ---------- */
-
-/** Where the file came from: uploaded on this screen, pushed by the HR system, or the nightly inbox pickup. */
-export type HrmsSyncSource = "UPLOAD" | "API" | "INBOX";
-export type HrmsSyncStatus = "COMPLETED" | "FAILED";
-export type HrmsRowResult = "CREATED" | "UPDATED" | "DEACTIVATED" | "REACTIVATED" | "UNCHANGED" | "ERROR";
-
-export interface HrmsSyncCounts {
-  totalRows: number;
-  created: number;
-  updated: number;
-  deactivated: number;
-  reactivated: number;
-  unchanged: number;
-  errors: number;
-}
-
-export interface HrmsSyncRow {
-  row: number;
-  employeeCode: string;
-  result: HrmsRowResult;
-  message: string | null;
-}
-
-export interface HrmsSyncRun {
-  id: string;
-  source: HrmsSyncSource;
-  fileName: string;
-  status: HrmsSyncStatus;
-  startedAt: string;
-  finishedAt: string | null;
-  startedBy: string | null;
-  counts: HrmsSyncCounts;
-  error: string | null;
-  /** Empty in the run list; filled on the detail page and after an upload. */
-  rows: HrmsSyncRow[];
+  /** User id of whoever enrolled the face. */
+  enrolledById: string | null;
+  /** Last change (enrol, re-enrol or reset). */
+  updatedAt: string | null;
+  modelVersion: string | null;
 }
 
 /* ---------- Analytics (Phase 3, W22) ---------- */
 
+/** Percentages are null when there is nothing to count (no working days / no days attended). */
 export interface AnalyticsTotals {
   employees: number;
-  attendancePct: number;
-  latePct: number;
+  attendancePct: number | null;
+  latePct: number | null;
   lateCount: number;
   blockedAttempts: number;
 }
@@ -460,30 +420,31 @@ export interface AnalyticsTotals {
 export interface AnalyticsMonth {
   /** YYYY-MM */
   month: string;
-  attendancePct: number;
-  latePct: number;
+  attendancePct: number | null;
+  latePct: number | null;
   lateCount: number;
   blockedAttempts: number;
 }
 
 export interface AnalyticsDepartment {
-  departmentId: string;
+  /** null for people without a department. */
+  departmentId: string | null;
   departmentName: string;
   employees: number;
-  attendancePct: number;
-  latePct: number;
+  attendancePct: number | null;
+  latePct: number | null;
   lateCount: number;
 }
 
 export interface AnalyticsOverview {
+  /** YYYY-MM-DD */
   from: string;
   to: string;
-  /** TEAM when a Manager sees only their own team. */
-  scope: "ALL" | "TEAM";
   totals: AnalyticsTotals;
   months: AnalyticsMonth[];
   departments: AnalyticsDepartment[];
-  blockedByReason: { reason: BlockReason; count: number }[];
+  /** Block reason codes (BlockReason, plus any newer ones such as FACE_MISMATCH). */
+  blockedByReason: { reason: string; count: number }[];
 }
 
 /* ---------- Companies (Phase 3, W23) ---------- */
@@ -494,73 +455,7 @@ export interface Company {
   name: string;
   isDefault: boolean;
   isActive: boolean;
-  people: number;
+  /** null when the server didn't send a count. */
+  people: number | null;
   createdAt: string;
-}
-
-/* ---------- Integrations: API keys (Phase 3) ---------- */
-
-/** What an outside system (payroll, HRMS) may read with the key. Keys are read-only. */
-export type ApiKeyScope = "ATTENDANCE_READ" | "USERS_READ" | "LEAVES_READ" | "REPORTS_READ";
-export type ApiKeyStatus = "ACTIVE" | "REVOKED" | "EXPIRED";
-
-export interface ApiKey {
-  id: string;
-  name: string;
-  /** The start of the key, e.g. "wt_live_3f9a". The full key is only shown once, when created. */
-  prefix: string;
-  scopes: ApiKeyScope[];
-  status: ApiKeyStatus;
-  createdAt: string;
-  createdBy: string | null;
-  /** null = never expires. */
-  expiresAt: string | null;
-  lastUsedAt: string | null;
-  revokedAt: string | null;
-  revokedBy: string | null;
-  revokeReason: string | null;
-}
-
-/* ---------- Integrations: webhooks (Phase 3) ---------- */
-
-export type WebhookEvent =
-  | "punch.created"
-  | "attendance.day_closed"
-  | "regularization.approved"
-  | "leave.approved"
-  | "leave.rejected"
-  | "overtime.approved"
-  | "user.created"
-  | "user.deactivated"
-  | "device.approved";
-
-export interface Webhook {
-  id: string;
-  url: string;
-  events: WebhookEvent[];
-  isActive: boolean;
-  /** Start of the signing secret, e.g. "whsec_7d2a". The full secret is only shown once. */
-  secretPrefix: string;
-  createdAt: string;
-  createdBy: string | null;
-  lastDelivery: { at: string; success: boolean; httpStatus: number | null } | null;
-}
-
-/** One attempt to send an event (with its retries) to a webhook. */
-export interface WebhookDelivery {
-  id: string;
-  webhookId: string;
-  /** "webhook.test" for Send test. */
-  event: WebhookEvent | "webhook.test";
-  eventId: string;
-  at: string;
-  success: boolean;
-  /** null = no answer (timeout, connection refused). */
-  httpStatus: number | null;
-  error: string | null;
-  durationMs: number;
-  attempts: number;
-  requestHeaders: Record<string, string>;
-  requestBody: string;
-  responseBody: string | null;
 }

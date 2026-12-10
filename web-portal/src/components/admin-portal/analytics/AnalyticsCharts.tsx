@@ -6,7 +6,7 @@ import { ArrowDown, ArrowUp, BarChart3 } from "lucide-react";
 
 import { Card, CardHeader, EmptyState, Table, Td, Th, Tr } from "@/components/shared/ui";
 import { humanize } from "@/lib/format";
-import type { AnalyticsDepartment, AnalyticsMonth, BlockReason } from "@/lib/types";
+import type { AnalyticsDepartment, AnalyticsMonth } from "@/lib/types";
 import { cn } from "@/lib/cn";
 
 const BLUE = "#2864c5";
@@ -19,7 +19,7 @@ const TOOLTIP = { borderRadius: 8, border: "1px solid #e4e8f0", fontSize: 13 };
 const monthFmt = new Intl.DateTimeFormat("en-IN", { month: "short", year: "2-digit", timeZone: "UTC" });
 /** "2026-03" as "Mar 26". */
 export const monthLabel = (month: string) => monthFmt.format(new Date(`${month}-01T00:00:00Z`));
-const fmtPct = (v: unknown) => `${Number(v).toFixed(1)}%`;
+const fmtPct = (v: unknown) => (v === null || v === undefined ? "–" : `${Number(v).toFixed(1)}%`);
 
 function Legend({ color, label }: { color: string; label: string }) {
   return (
@@ -50,11 +50,12 @@ function ChartCard({ title, subtitle, icon, legend, empty, height = 260, childre
 /** A percentage by month, as a line. */
 export function MonthPctChart({ title, subtitle, months, field, color, icon }: { title: string; subtitle: string; months: AnalyticsMonth[]; field: "attendancePct" | "latePct"; color: string; icon?: ReactNode }) {
   const data = months.map((m) => ({ label: monthLabel(m.month), value: m[field] }));
-  const values = data.map((d) => d.value);
+  const values = data.map((d) => d.value).filter((v): v is number => v !== null);
+  const empty = values.length === 0;
   const lo = Math.max(0, Math.floor((Math.min(...values) - 3) / 5) * 5);
   const hi = Math.min(100, Math.ceil((Math.max(...values) + 3) / 5) * 5);
   return (
-    <ChartCard title={title} subtitle={subtitle} icon={icon} empty={!months.length}>
+    <ChartCard title={title} subtitle={subtitle} icon={icon} empty={empty}>
       <LineChart data={data} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
         <CartesianGrid vertical={false} stroke={GRID} />
         <XAxis dataKey="label" tickLine={false} axisLine={false} tick={TICK} />
@@ -81,7 +82,7 @@ export function BlockedByMonthChart({ months }: { months: AnalyticsMonth[] }) {
   );
 }
 
-export function BlockedByReasonChart({ reasons }: { reasons: { reason: BlockReason; count: number }[] }) {
+export function BlockedByReasonChart({ reasons }: { reasons: { reason: string; count: number }[] }) {
   const data = reasons.map((r) => ({ label: humanize(r.reason), value: r.count }));
   return (
     <ChartCard title="Blocked attempts by reason" subtitle="Across the whole range" empty={!reasons.length} height={Math.max(220, data.length * 34 + 40)}>
@@ -106,7 +107,8 @@ export function DepartmentComparison({ departments }: { departments: AnalyticsDe
     list.sort((a, b) => {
       const x = a[sort.key];
       const y = b[sort.key];
-      const c = typeof x === "string" ? x.localeCompare(String(y)) : x - Number(y);
+      // Percentages can be null (nothing to count): they sort below every number.
+      const c = typeof x === "string" ? x.localeCompare(String(y)) : (x ?? -1) - Number(y ?? -1);
       return sort.desc ? -c : c;
     });
     return list;
@@ -168,7 +170,7 @@ export function DepartmentComparison({ departments }: { departments: AnalyticsDe
               </thead>
               <tbody>
                 {rows.map((d) => (
-                  <Tr key={d.departmentId}>
+                  <Tr key={d.departmentId ?? "none"}>
                     <Td className="font-medium text-ink">{d.departmentName}</Td>
                     <Td className="text-right tabular-nums">{d.employees}</Td>
                     <Td className="text-right tabular-nums">{fmtPct(d.attendancePct)}</Td>

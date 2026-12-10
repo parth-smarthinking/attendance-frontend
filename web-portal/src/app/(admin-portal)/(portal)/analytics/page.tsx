@@ -13,6 +13,8 @@ import { useCurrentAdmin } from "@/lib/admin-portal/session";
 import { useToday } from "@/lib/today";
 import { useAsync } from "@/lib/use-async";
 
+const fmtPctOrDash = (v: number | null) => (v === null ? "–" : `${v.toFixed(1)}%`);
+
 /** W22 — Analytics (BRD 10.4): 12-month trends and department comparison. Managers see their own team. */
 export default function AnalyticsPage() {
   const admin = useCurrentAdmin();
@@ -34,11 +36,8 @@ export default function AnalyticsPage() {
     () =>
       !today || problem
         ? Promise.resolve(null)
-        : getAnalyticsOverview(
-            { from, to, department_id: isManager ? undefined : departmentId || undefined, site_id: siteId || undefined },
-            { id: admin.id, role: admin.role },
-          ),
-    [today, from, to, departmentId, siteId, isManager, admin.id, problem],
+        : getAnalyticsOverview({ from, to, department_id: isManager ? undefined : departmentId || undefined, site_id: siteId || undefined }),
+    [today, from, to, departmentId, siteId, isManager, problem],
   );
 
   const reset = () => {
@@ -103,7 +102,7 @@ export default function AnalyticsPage() {
           {data && !problem && (
             <span className="ml-auto flex items-center gap-1.5 text-[13px] text-muted">
               <CalendarClock size={14} className="text-subtle" />
-              {monthLabel(data.from)} – {monthLabel(data.to)} · {data.months.length} {data.months.length === 1 ? "month" : "months"}
+              {monthLabel(data.from.slice(0, 7))} – {monthLabel(data.to.slice(0, 7))} · {data.months.length} {data.months.length === 1 ? "month" : "months"}
             </span>
           )}
         </FilterBar>
@@ -120,8 +119,8 @@ export default function AnalyticsPage() {
       {!problem && data && t && (
         <div className={loading ? "opacity-60 transition-opacity" : undefined}>
           <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
-            <KpiCard label="Attendance %" value={`${t.attendancePct.toFixed(1)}%`} sub="Days present out of working days" icon={<Percent size={17} />} tone="green" />
-            <KpiCard label="Late %" value={`${t.latePct.toFixed(1)}%`} sub="Late check-ins out of days present" icon={<TrendingUp size={17} />} tone="amber" />
+            <KpiCard label="Attendance %" value={fmtPctOrDash(t.attendancePct)} sub="Days present out of working days" icon={<Percent size={17} />} tone="green" />
+            <KpiCard label="Late %" value={fmtPctOrDash(t.latePct)} sub="Late check-ins out of days present" icon={<TrendingUp size={17} />} tone="amber" />
             <KpiCard label="Late count" value={t.lateCount.toLocaleString("en-IN")} sub="Late check-ins in the range" icon={<Clock3 size={17} />} tone="orange" />
             <KpiCard label="Employees" value={t.employees.toLocaleString("en-IN")} sub={isManager ? "In your team" : "Matching the filters"} icon={<Users size={17} />} tone="blue" />
             <KpiCard label="Blocked attempts" value={t.blockedAttempts.toLocaleString("en-IN")} sub="Punches the app refused" icon={<ShieldAlert size={17} />} tone="red" />

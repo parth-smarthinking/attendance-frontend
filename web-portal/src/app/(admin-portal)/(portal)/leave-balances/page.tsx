@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { BatteryLow, CalendarCheck2, CalendarPlus, CalendarMinus2, CircleHelp, Download, Eye, RotateCcw, SlidersHorizontal, Users, WalletCards } from "lucide-react";
+import { BatteryLow, CalendarCheck2, CalendarPlus, CalendarMinus2, CircleHelp, Download, Eye, Layers, RotateCcw, SlidersHorizontal, Users, WalletCards } from "lucide-react";
 
 import { FilterChip, PageSizeSelect, SortTh, useSort } from "@/components/admin-portal/attendance/controls";
 import { downloadCsv } from "@/components/admin-portal/attendance/utils";
@@ -11,10 +11,10 @@ import { LeaveSummaryModal } from "@/components/admin-portal/leaves/LeaveSummary
 import { fmtDays, fmtLeaveNum, fmtSigned, isLowBalance, LEDGER, LEDGER_KEYS, LOW_BALANCE } from "@/components/admin-portal/leaves/leave-utils";
 import { errorNotice, LoadState, PageNotice, type Notice } from "@/components/admin-portal/PageNotice";
 import { PageHeader } from "@/components/shared/layout/PageHeader";
-import { Avatar, Button, Card, EmptyState, KpiCard, Pagination, SearchInput, Segmented, Select, Table, Td, Th, Tr } from "@/components/shared/ui";
-import { adjustLeaveBalance, CURRENT_LEAVE_YEAR, LEAVES_PER_YEAR, listLeaveBalances, type LeaveBalanceRow } from "@/lib/admin-portal/leave-balances";
-import { LEAVE_TODAY, loadLeaveFilters } from "@/lib/admin-portal/leave-requests";
-import { getCurrentAdmin, useCurrentAdmin } from "@/lib/admin-portal/session";
+import { Avatar, Button, Card, EmptyState, KpiCard, LinkButton, Pagination, SearchInput, Segmented, Select, Table, Td, Th, Tr } from "@/components/shared/ui";
+import { adjustLeaveBalance, currentLeaveYear, listLeaveBalances, type LeaveBalanceRow } from "@/lib/admin-portal/leave-balances";
+import { loadLeaveFilters } from "@/lib/admin-portal/leave-requests";
+import { useCurrentAdmin } from "@/lib/admin-portal/session";
 import { cn } from "@/lib/cn";
 import { createStore } from "@/lib/local-store";
 import { useAsync } from "@/lib/use-async";
@@ -22,24 +22,25 @@ import { useAsync } from "@/lib/use-async";
 type SortKey = "code" | "name" | "balance";
 type View = "simple" | "detailed";
 
-const YEARS = [CURRENT_LEAVE_YEAR, CURRENT_LEAVE_YEAR - 1];
-
 /** Remembers that HR closed the "How leave balances work" box. */
 const helpStore = createStore("wt.leave-balances.help", { hidden: false });
 
 async function loadBalances(year: number) {
-  const [rows, filters] = await Promise.all([listLeaveBalances(year), loadLeaveFilters()]);
-  return { rows, departments: filters.departments };
+  const [balances, filters] = await Promise.all([listLeaveBalances(year), loadLeaveFilters()]);
+  return { rows: balances.rows, leaveType: balances.leaveType, departments: filters.departments };
 }
 
-/** W19 — Leave balances: days left per employee (15 a year); HR can change a balance with a reason. */
+/** Leave balances: days left per employee; HR can change a balance (half-day steps) with a reason. */
 export default function LeaveBalancesPage() {
   const admin = useCurrentAdmin();
   const canAdjust = admin.role === "SUPER_ADMIN" || admin.role === "ADMIN";
   const help = helpStore.use();
-  const [year, setYear] = useState(CURRENT_LEAVE_YEAR);
+  const thisYear = currentLeaveYear();
+  const years = [thisYear, thisYear - 1];
+  const [year, setYear] = useState(thisYear);
   const { data, error, loading, reload } = useAsync(() => loadBalances(year), [year]);
   const list = useMemo(() => data?.rows ?? [], [data]);
+  const perYear = data?.leaveType?.yearlyQuota ?? 0;
   const [view, setView] = useState<View>("simple");
   const [query, setQuery] = useState("");
   const [deptId, setDeptId] = useState("");
@@ -95,8 +96,7 @@ export default function LeaveBalancesPage() {
     if (!adjustRow) return;
     setBusy(true);
     try {
-      const me = getCurrentAdmin();
-      const updated = await adjustLeaveBalance({ userId: adjustRow.user.id, year: adjustRow.year, ...input }, { id: me.id, name: me.name });
+      const updated = await adjustLeaveBalance({ userId: adjustRow.user.id, leaveTypeId: adjustRow.leaveTypeId, year: adjustRow.year, ...input });
       setNotice({
         tone: "success",
         text: `Done. ${input.days > 0 ? "Gave" : "Took away"} ${fmtDays(Math.abs(input.days))} of leave ${input.days > 0 ? "to" : "from"} ${adjustRow.user.fullName}. They now have ${fmtDays(updated.balance)} left.`,
@@ -145,7 +145,11 @@ export default function LeaveBalancesPage() {
     <>
       <PageHeader
         title="Leave balances"
-        subtitle={`How many leave days every employee has left this year. Everyone gets ${LEAVES_PER_YEAR} a year.`}
+        subtitle={
+          data?.leaveType
+            ? `How many leave days every employee has left this year. Everyone gets ${fmtLeaveNum(perYear)} a year (${data.leaveType.name}).`
+            : "How many leave days every employee has left this year."
+        }
         breadcrumbs={[{ label: "Leave balances" }]}
         actions={
           <>
@@ -155,7 +159,7 @@ export default function LeaveBalancesPage() {
               </Button>
             )}
             <Select value={year} onChange={(e) => { setYear(Number(e.target.value)); setPage(1); }} className="w-32" aria-label="Year">
-              {YEARS.map((y) => (
+              {years.map((y) => (
                 <option key={y} value={y}>Year {y}</option>
               ))}
             </Select>
@@ -166,7 +170,7 @@ export default function LeaveBalancesPage() {
         }
       />
 
-      {!help.hidden && <HowBalancesWork onHide={() => helpStore.set({ hidden: true })} />}
+      {!help.hidden && data?.leaveType && <HowBalancesWork perYear={perYear} onHide={() => helpStore.set({ hidden: true })} />}
 
       <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4">
         <KpiCard label="Employees" value={scoped.length} sub={`Tracked in ${year}`} icon={<Users size={18} />} tone="blue" />
@@ -276,11 +280,22 @@ export default function LeaveBalancesPage() {
               {!pageRows.length && (
                 <tr>
                   <Td colSpan={view === "simple" ? 5 : 4 + LEDGER_KEYS.length}>
-                    <EmptyState
-                      icon={<WalletCards size={28} />}
-                      title={lowOnly ? "Nobody is running low" : "No employees found"}
-                      text={lowOnly ? "Everyone has more than 1 day of leave left." : "Check the spelling, or clear the search and filters."}
-                    />
+                    {!data.leaveType ? (
+                      <>
+                        <EmptyState icon={<Layers size={28} />} title="No leave balances yet" text={`Balances appear once a leave type is set up. Add one on the Leave types page.`} />
+                        {canAdjust && (
+                          <div className="flex justify-center pb-8">
+                            <LinkButton href="/leave-types" variant="secondary">Open leave types</LinkButton>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <EmptyState
+                        icon={<WalletCards size={28} />}
+                        title={lowOnly ? "Nobody is running low" : list.length ? "No employees found" : "No employees yet"}
+                        text={lowOnly ? "Everyone has more than 1 day of leave left." : list.length ? "Check the spelling, or clear the search and filters." : "Balances are shown for active employees whose attendance is tracked."}
+                      />
+                    )}
                   </Td>
                 </tr>
               )}
@@ -305,35 +320,33 @@ export default function LeaveBalancesPage() {
   );
 }
 
-const monthFmt = new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", month: "long", year: "numeric" });
-const CURRENT_MONTH = LEAVE_TODAY.slice(0, 7);
-
-/** Monthly credit line: "+1.25 added this month", or the month of the last credit for a past year. */
+/** Yearly leave line: "+15 given for 2026" (and what came over from last year). */
 function creditText(r: LeaveBalanceRow) {
-  if (!r.lastCredit) return "No leave added yet";
-  const days = fmtLeaveNum(r.lastCredit.days);
-  return r.lastCredit.month === CURRENT_MONTH ? `+${days} added this month` : `+${days} added in ${monthFmt.format(new Date(`${r.lastCredit.month}-01T00:00:00Z`))}`;
+  if (!r.credited && !r.opening) return "No leave given yet";
+  const given = r.credited ? `+${fmtLeaveNum(r.credited)} given for ${r.year}` : "";
+  const carried = r.opening ? `+${fmtLeaveNum(r.opening)} carried over` : "";
+  return [given, carried].filter(Boolean).join(" · ");
 }
 
-/** HR line, only for this employee: "+1.5 given by HR this month". */
+/** HR line, only for this employee: "+1.5 given by HR this year". */
 function hrText(r: LeaveBalanceRow) {
-  if (!r.adjustedThisMonth) return null;
-  const when = r.lastCredit?.month === CURRENT_MONTH ? "this month" : "that month";
-  return `${fmtSigned(r.adjustedThisMonth)} ${r.adjustedThisMonth > 0 ? "given" : "taken away"} by HR ${when}`;
+  if (!r.adjusted) return null;
+  return `${fmtSigned(r.adjusted)} ${r.adjusted > 0 ? "given" : "taken away"} by HR in ${r.year}`;
 }
 
 const creditRemark = (r: LeaveBalanceRow) => [creditText(r), hrText(r)].filter(Boolean).join(" · ");
 
 function CreditRemark({ r }: { r: LeaveBalanceRow }) {
   const hr = hrText(r);
+  const given = r.credited > 0 || r.opening > 0;
   return (
     <span className="block text-[13px]">
-      <span className={cn("flex items-center gap-1.5", r.lastCredit ? "text-[#0f7a58]" : "text-subtle")} title="Monthly leave credit (same for everyone)">
-        {r.lastCredit && <CalendarPlus size={14} className="shrink-0" />}
+      <span className={cn("flex items-center gap-1.5", given ? "text-[#0f7a58]" : "text-subtle")} title="Yearly leave, given at the start of the year">
+        {given && <CalendarPlus size={14} className="shrink-0" />}
         {creditText(r)}
       </span>
       {hr && (
-        <span className={cn("mt-0.5 flex items-center gap-1.5 font-medium", r.adjustedThisMonth > 0 ? "text-primary" : "text-danger")} title="Change made by HR for this employee">
+        <span className={cn("mt-0.5 flex items-center gap-1.5 font-medium", r.adjusted > 0 ? "text-primary" : "text-danger")} title="Changes made by HR for this employee">
           <SlidersHorizontal size={13} className="shrink-0" />
           {hr}
         </span>

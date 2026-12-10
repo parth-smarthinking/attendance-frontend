@@ -14,11 +14,10 @@ import {
   decideRegularization,
   listRegularizations,
   loadRegularizationFilters,
-  REGULARIZATION_TODAY,
+  regularizationToday,
   type RegularizationRow,
 } from "@/lib/admin-portal/regularizations";
-import { getCurrentAdmin } from "@/lib/admin-portal/session";
-import { fmtDate, fmtDateTime } from "@/lib/format";
+import { businessToday, fmtDate, fmtDateTime } from "@/lib/format";
 import type { RegularizationType, RequestStatus } from "@/lib/types";
 import { useAsync } from "@/lib/use-async";
 
@@ -30,12 +29,15 @@ async function loadPage() {
 type Tab = Exclude<RequestStatus, "CANCELLED"> | "ALL";
 type SortKey = "requested" | "employee" | "date";
 
-const MONTH = REGULARIZATION_TODAY.slice(0, 7);
+/** Business month (YYYY-MM, IST) of a timestamp. */
+const monthOf = (iso: string | null) => (iso ? businessToday(new Date(iso)).slice(0, 7) : "");
 const isMissing = (r: RegularizationRow) => r.type !== "WRONG_TIME";
 
-/** W21 — Regularizations queue (default tab PENDING): fix a day's check-in / check-out. Approve / reject with a remark. */
+/** Regularizations queue (default tab PENDING): fix a day's check-in / check-out. Approve / reject with a remark. */
 export default function RegularizationsPage() {
   const { data, error, loading, reload } = useAsync(loadPage, []);
+  const today = regularizationToday();
+  const month = today.slice(0, 7);
   const list = useMemo(() => data?.requests ?? [], [data]);
   const [tab, setTab] = useState<Tab>("PENDING");
   const [query, setQuery] = useState("");
@@ -88,8 +90,8 @@ export default function RegularizationsPage() {
   const kpi = {
     pending: list.filter((r) => r.status === "PENDING").length,
     missing: list.filter((r) => r.status === "PENDING" && isMissing(r)).length,
-    approved: list.filter((r) => r.status === "APPROVED" && r.decidedAt?.startsWith(MONTH)).length,
-    rejected: list.filter((r) => r.status === "REJECTED" && r.decidedAt?.startsWith(MONTH)).length,
+    approved: list.filter((r) => r.status === "APPROVED" && monthOf(r.decidedAt) === month).length,
+    rejected: list.filter((r) => r.status === "REJECTED" && monthOf(r.decidedAt) === month).length,
   };
 
   const reset = () => {
@@ -112,8 +114,7 @@ export default function RegularizationsPage() {
     const { mode, request } = target;
     setBusy(true);
     try {
-      const admin = getCurrentAdmin();
-      await decideRegularization(request.id, mode, remark, { id: admin.id, name: admin.name });
+      await decideRegularization(request.id, mode, remark);
       setNotice({
         tone: "success",
         text: `Regularization of ${request.user.fullName} for ${fmtDate(request.date)} was ${mode === "approve" ? "approved" : "rejected"}.`,
@@ -163,7 +164,7 @@ export default function RegularizationsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3 border-b border-line bg-[#fafbfd] px-5 py-3">
-          <DateRangeInput from={from} to={to} max={REGULARIZATION_TODAY} onChange={(f, t) => { setFrom(f); setTo(t); setPage(1); }} />
+          <DateRangeInput from={from} to={to} max={today} onChange={(f, t) => { setFrom(f); setTo(t); setPage(1); }} />
           <Select value={type} onChange={(e) => p1(setType)(e.target.value as "" | RegularizationType)} className="w-48" aria-label="Type">
             <option value="">All types</option>
             {(Object.keys(REGULARIZATION_TYPE_META) as RegularizationType[]).map((t) => (
@@ -248,8 +249,10 @@ export default function RegularizationsPage() {
                         {r.approver ? (
                           <span>
                             <span className="font-medium">{r.approver}</span>
-                            <span className="block text-[12px] text-muted">{pending ? "Awaiting decision" : fmtDateTime(r.decidedAt)}</span>
+                            <span className="block text-[12px] text-muted">{fmtDateTime(r.decidedAt)}</span>
                           </span>
+                        ) : pending ? (
+                          <span className="text-[12.5px] text-muted">Awaiting decision</span>
                         ) : (
                           <span className="text-subtle">–</span>
                         )}
