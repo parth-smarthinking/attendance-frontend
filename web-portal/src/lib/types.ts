@@ -399,3 +399,26 @@ export interface FaceProfile {
   /** Why the system asks for re-enrolment (NEEDS_REENROLMENT only). */
   attentionReason: string | null;
 }
+
+/* ---------- Integrations: API keys (Phase 3) ---------- */
+
+/** What an outside system (payroll, HRMS) may read with the key. Keys are read-only. */
+export type ApiKeyScope = "ATTENDANCE_READ" | "USERS_READ" | "LEAVES_READ" | "REPORTS_READ";
+export type ApiKeyStatus = "ACTIVE" | "REVOKED" | "EXPIRED";
+
+export interface ApiKey {
+  id: string;
+  name: string;
+  /** The start of the key, e.g. "wt_live_3f9a". The full key is only shown once, when created. */
+  prefix: string;
+  scopes: ApiKeyScope[];
+  status: ApiKeyStatus;
+  createdAt: string;
+  createdBy: string | null;
+  /** null = never expires. */
+  expiresAt: string | null;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+  revokedBy: string | null;
+  revokeReason: string | null;
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import type { AlertSeverity, AlertStatus, AlertType, AttendanceStatus, BlockReason, DeviceStatus, FaceProfileStatus, LeaveRequestStatus, PunchReview, RegularizationType, RequestStatus } from "@/lib/types";
+import type { AlertSeverity, AlertStatus, AlertType, ApiKeyStatus, AttendanceStatus, BlockReason, DeviceStatus, FaceProfileStatus, LeaveRequestStatus, PunchReview, RegularizationType, RequestStatus } from "@/lib/types";
 import { humanize } from "@/lib/format";
 
 import { Badge, type Tone } from "./index";
@@ -119,5 +119,15 @@ export const FACE_STATUS_META: Record<FaceProfileStatus, { label: string; tone: 
 };
 export function FaceStatusBadge({ status }: { status: FaceProfileStatus }) {
   const m = FACE_STATUS_META[status];
+  return <Badge tone={m.tone} dot>{m.label}</Badge>;
+}
+
+export const API_KEY_STATUS_META: Record<ApiKeyStatus, { label: string; tone: Tone }> = {
+  ACTIVE: { label: "Active", tone: "green" },
+  REVOKED: { label: "Revoked", tone: "red" },
+  EXPIRED: { label: "Expired", tone: "grey" },
+};
+export function ApiKeyStatusBadge({ status }: { status: ApiKeyStatus }) {
+  const m = API_KEY_STATUS_META[status];
   return <Badge tone={m.tone} dot>{m.label}</Badge>;
 }
