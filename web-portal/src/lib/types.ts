@@ -334,3 +334,42 @@ export interface LeaveAdjustment {
   adjustedByName: string | null;
   createdAt: string;
 }
+
+/** When a leave application must carry a document (e.g. a medical certificate). */
+export type AttachmentRule = "NONE" | "OPTIONAL" | "REQUIRED_ABOVE_DAYS" | "ALWAYS";
+
+export interface LeaveType {
+  id: string;
+  code: string;
+  name: string;
+  isPaid: boolean;
+  yearlyQuota: number;
+  carryForwardMax: number;
+  allowHalfDay: boolean;
+  attachmentRule: AttachmentRule;
+  /** Only for REQUIRED_ABOVE_DAYS. */
+  attachmentAfterDays: number | null;
+  isActive: boolean;
+}
+
+/* ---------- Regularization (Phase 2) ---------- */
+
+export type RegularizationType = "MISSED_CHECK_IN" | "MISSED_CHECK_OUT" | "MISSED_BOTH" | "WRONG_TIME";
+
+export interface Regularization {
+  id: string;
+  userId: string;
+  requestedAt: string;
+  date: string;
+  type: RegularizationType;
+  /** IST, HH:mm. */
+  requestedIn: string | null;
+  requestedOut: string | null;
+  recordedIn: string | null;
+  recordedOut: string | null;
+  reason: string;
+  status: RequestStatus;
+  approverId: string | null;
+  decidedAt: string | null;
+  remark: string | null;
+}

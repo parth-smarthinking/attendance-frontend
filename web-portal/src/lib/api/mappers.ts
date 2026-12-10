@@ -15,6 +15,8 @@ import type {
   LeaveAdjustment,
   LeaveBalance,
   LeaveRequest,
+  LeaveType,
+  Regularization,
   LivePosition,
   OvertimeRequest,
   Punch,
@@ -30,7 +32,9 @@ import type { BlockedAttemptDto } from "./blocked-attempts";
 import type { DepartmentDto } from "./departments";
 import type { DeviceDto } from "./devices";
 import type { CreateHolidayRequest, HolidayDto } from "./holidays";
+import type { CreateLeaveTypeRequest, LeaveTypeDto } from "./leave-types";
 import type { LeaveAdjustmentDto, LeaveBalanceDto, LeaveRequestDto } from "./leaves";
+import type { RegularizationDto } from "./regularizations";
 import type { LiveMapEntryDto } from "./live-map";
 import type { OvertimeRequestDto } from "./overtime";
 import type { PunchDto } from "./punches";
@@ -379,4 +383,46 @@ export const fromLeaveAdjustment = (a: LeaveAdjustmentDto): LeaveAdjustment => (
   reason: a.reason,
   adjustedByName: a.adjusted_by?.full_name ?? null,
   createdAt: a.created_at,
+});
+
+export const fromLeaveType = (t: LeaveTypeDto): LeaveType => ({
+  id: t.id,
+  code: t.code,
+  name: t.name,
+  isPaid: t.is_paid,
+  yearlyQuota: t.yearly_quota,
+  carryForwardMax: t.carry_forward_max,
+  allowHalfDay: t.allow_half_day,
+  attachmentRule: t.attachment_rule,
+  attachmentAfterDays: t.attachment_after_days,
+  isActive: t.is_active,
+});
+
+export const toLeaveTypeRequest = (t: Omit<LeaveType, "id">): CreateLeaveTypeRequest => ({
+  code: t.code,
+  name: t.name,
+  is_paid: t.isPaid,
+  yearly_quota: t.yearlyQuota,
+  carry_forward_max: t.carryForwardMax,
+  allow_half_day: t.allowHalfDay,
+  attachment_rule: t.attachmentRule,
+  attachment_after_days: t.attachmentRule === "REQUIRED_ABOVE_DAYS" ? t.attachmentAfterDays : null,
+  is_active: t.isActive,
+});
+
+export const fromRegularization = (r: RegularizationDto): Regularization => ({
+  id: r.id,
+  userId: r.user.id,
+  requestedAt: r.requested_at,
+  date: r.date,
+  type: r.type,
+  requestedIn: r.requested_in,
+  requestedOut: r.requested_out,
+  recordedIn: r.recorded_in,
+  recordedOut: r.recorded_out,
+  reason: r.reason,
+  status: r.status,
+  approverId: r.approver?.id ?? null,
+  decidedAt: r.decided_at,
+  remark: r.remark,
 });
