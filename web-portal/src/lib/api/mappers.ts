@@ -11,6 +11,7 @@ import type {
   BlockedAttempt,
   Department,
   Device,
+  FaceProfile,
   Holiday,
   LeaveAdjustment,
   LeaveBalance,
@@ -35,6 +36,7 @@ import type { CreateHolidayRequest, HolidayDto } from "./holidays";
 import type { CreateLeaveTypeRequest, LeaveTypeDto } from "./leave-types";
 import type { LeaveAdjustmentDto, LeaveBalanceDto, LeaveRequestDto } from "./leaves";
 import type { RegularizationDto } from "./regularizations";
+import type { FaceProfileDto } from "./face";
 import type { LiveMapEntryDto } from "./live-map";
 import type { OvertimeRequestDto } from "./overtime";
 import type { PunchDto } from "./punches";
@@ -425,4 +427,14 @@ export const fromRegularization = (r: RegularizationDto): Regularization => ({
   approverId: r.approver?.id ?? null,
   decidedAt: r.decided_at,
   remark: r.remark,
+});
+
+export const fromFaceProfile = (f: FaceProfileDto): FaceProfile => ({
+  userId: f.user_id,
+  status: f.status,
+  photos: f.photos.map((p) => ({ pose: p.pose, url: p.url, capturedAt: p.captured_at })),
+  enrolledAt: f.enrolled_at,
+  enrolledBy: f.enrolled_by?.full_name ?? null,
+  reenrolReason: f.reenrol_reason,
+  attentionReason: f.attention_reason,
 });
