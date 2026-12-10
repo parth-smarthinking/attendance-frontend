@@ -408,10 +408,11 @@ export interface FaceProfile {
 
 /* ---------- Analytics (Phase 3, W22) ---------- */
 
+/** Percentages are null when there is nothing to count (no working days / no days attended). */
 export interface AnalyticsTotals {
   employees: number;
-  attendancePct: number;
-  latePct: number;
+  attendancePct: number | null;
+  latePct: number | null;
   lateCount: number;
   blockedAttempts: number;
 }
@@ -419,30 +420,31 @@ export interface AnalyticsTotals {
 export interface AnalyticsMonth {
   /** YYYY-MM */
   month: string;
-  attendancePct: number;
-  latePct: number;
+  attendancePct: number | null;
+  latePct: number | null;
   lateCount: number;
   blockedAttempts: number;
 }
 
 export interface AnalyticsDepartment {
-  departmentId: string;
+  /** null for people without a department. */
+  departmentId: string | null;
   departmentName: string;
   employees: number;
-  attendancePct: number;
-  latePct: number;
+  attendancePct: number | null;
+  latePct: number | null;
   lateCount: number;
 }
 
 export interface AnalyticsOverview {
+  /** YYYY-MM-DD */
   from: string;
   to: string;
-  /** TEAM when a Manager sees only their own team. */
-  scope: "ALL" | "TEAM";
   totals: AnalyticsTotals;
   months: AnalyticsMonth[];
   departments: AnalyticsDepartment[];
-  blockedByReason: { reason: BlockReason; count: number }[];
+  /** Block reason codes (BlockReason, plus any newer ones such as FACE_MISMATCH). */
+  blockedByReason: { reason: string; count: number }[];
 }
 
 /* ---------- Companies (Phase 3, W23) ---------- */
@@ -453,6 +455,7 @@ export interface Company {
   name: string;
   isDefault: boolean;
   isActive: boolean;
-  people: number;
+  /** null when the server didn't send a count. */
+  people: number | null;
   createdAt: string;
 }

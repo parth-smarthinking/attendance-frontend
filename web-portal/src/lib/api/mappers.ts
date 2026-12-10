@@ -462,15 +462,14 @@ export const fromFaceProfile = (f: FaceProfileDto, userId: string): FaceProfile 
 export const fromAnalyticsOverview = (a: AnalyticsOverviewDto): AnalyticsOverview => ({
   from: a.from,
   to: a.to,
-  scope: a.scope,
   totals: {
-    employees: a.totals.employees,
-    attendancePct: a.totals.attendance_pct,
-    latePct: a.totals.late_pct,
-    lateCount: a.totals.late_count,
-    blockedAttempts: a.totals.blocked_attempts,
+    employees: a.summary.employees,
+    attendancePct: a.summary.attendance_pct,
+    latePct: a.summary.late_pct,
+    lateCount: a.summary.late_count,
+    blockedAttempts: a.summary.blocked_attempts,
   },
-  months: a.months.map((m) => ({
+  months: a.monthly.map((m) => ({
     month: m.month,
     attendancePct: m.attendance_pct,
     latePct: m.late_pct,
@@ -479,7 +478,7 @@ export const fromAnalyticsOverview = (a: AnalyticsOverviewDto): AnalyticsOvervie
   })),
   departments: a.departments.map((d) => ({
     departmentId: d.department_id,
-    departmentName: d.department_name,
+    departmentName: d.department,
     employees: d.employees,
     attendancePct: d.attendance_pct,
     latePct: d.late_pct,
@@ -494,6 +493,6 @@ export const fromCompany = (c: CompanyDto): Company => ({
   name: c.name,
   isDefault: c.is_default,
   isActive: c.is_active,
-  people: c.people_count,
+  people: c.people ?? null,
   createdAt: c.created_at,
 });

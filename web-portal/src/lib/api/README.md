@@ -39,8 +39,8 @@ Admin pages call these through `lib/admin-portal/api.ts`, which maps each result
 | Leave types (Phase 2) | `GET /leave-types`, `POST /leave-types`, `PATCH /leave-types/:id` |
 | Regularizations (Phase 2) | `GET /regularizations`, `POST /regularizations/:id/approve`, `POST /regularizations/:id/reject`, `GET /attendance/:id` (recorded times) |
 | Face enrolment (Phase 3, Face tab on user detail) | `GET /users/:id/face`, `POST /users/:id/face/enrol` (also re-enrol), `POST /users/:id/face/reset` |
-| W22 Analytics (Phase 3; Managers get their own team) | `GET /analytics/overview?from=&to=&department_id=&site_id=` (months as YYYY-MM, at most 12; payloads in `analytics.ts`, field shapes not published yet; dummy data in `lib/admin-portal/analytics.ts`) |
-| W23 Companies (Phase 3, ORG-01; Super Admin of the default company) | `GET /companies`, `POST /companies` (code, name, first Super Admin), `PATCH /companies/:id` (name, is_active), `GET /companies/current` (payloads in `companies.ts`, request schemas not published yet; dummy data in `lib/admin-portal/companies.ts`) |
+| W22 Analytics (Phase 3; Managers get their own team) | `GET /analytics/overview?from=&to=&department_id=&site_id=` (dates YYYY-MM-DD, at most 400 days; the page picks whole months, at most 12; payloads in `analytics.ts`) |
+| W23 Companies (Phase 3, ORG-01; Super Admins of the default company) | `GET /companies`, `POST /companies` (code, name, first Super Admin), `PATCH /companies/:id` (name, is_active), `GET /companies/current` (payloads in `companies.ts`) |
 | **Employee pages (`/me`, payloads in `me.ts`)** | |
 | M2/M3 Employee login | `POST /auth/otp/send`, `POST /auth/otp/verify` (device `platform: "WEB"`) |
 | M4 Device pending | `GET /me/today` (`device_status`) |
