@@ -1,6 +1,6 @@
 "use client";
 
-import type { AlertSeverity, AlertStatus, AlertType, ApiKeyStatus, AttendanceStatus, BlockReason, DeviceStatus, FaceProfileStatus, HrmsRowResult, HrmsSyncSource, HrmsSyncStatus, LeaveRequestStatus, PunchReview, RegularizationType, RequestStatus, WebhookDeliveryStatus } from "@/lib/types";
+import type { AlertSeverity, AlertStatus, AlertType, AttendanceStatus, BlockReason, DeviceStatus, FaceProfileStatus, LeaveRequestStatus, PunchReview, RegularizationType, RequestStatus } from "@/lib/types";
 import { humanize } from "@/lib/format";
 
 import { Badge, type Tone } from "./index";
@@ -119,44 +119,4 @@ export const FACE_STATUS_META: Record<FaceProfileStatus, { label: string; tone: 
 export function FaceStatusBadge({ status }: { status: FaceProfileStatus }) {
   const m = FACE_STATUS_META[status];
   return <Badge tone={m.tone} dot>{m.label}</Badge>;
-}
-
-/* HRMS sync (W21). */
-export const HRMS_RESULT_META: Record<HrmsRowResult, { label: string; tone: Tone }> = {
-  CREATED: { label: "Created", tone: "green" },
-  UPDATED: { label: "Updated", tone: "blue" },
-  DEACTIVATED: { label: "Deactivated", tone: "orange" },
-  REACTIVATED: { label: "Reactivated", tone: "purple" },
-  UNCHANGED: { label: "Unchanged", tone: "grey" },
-  ERROR: { label: "Error", tone: "red" },
-};
-export function HrmsResultBadge({ result }: { result: HrmsRowResult }) {
-  const m = HRMS_RESULT_META[result];
-  return <Badge tone={m.tone}>{m.label}</Badge>;
-}
-
-export function HrmsRunStatusBadge({ status }: { status: HrmsSyncStatus }) {
-  return <Badge tone={status === "COMPLETED" ? "green" : "red"} dot>{status === "COMPLETED" ? "Completed" : "Failed"}</Badge>;
-}
-
-export const HRMS_SOURCE_LABEL: Record<HrmsSyncSource, string> = { UPLOAD: "Upload", API: "HRMS API", INBOX: "Nightly inbox" };
-
-export const API_KEY_STATUS_META: Record<ApiKeyStatus, { label: string; tone: Tone }> = {
-  ACTIVE: { label: "Active", tone: "green" },
-  REVOKED: { label: "Revoked", tone: "red" },
-};
-export function ApiKeyStatusBadge({ status }: { status: ApiKeyStatus }) {
-  const m = API_KEY_STATUS_META[status];
-  return <Badge tone={m.tone} dot>{m.label}</Badge>;
-}
-
-export function WebhookStatusBadge({ active }: { active: boolean }) {
-  return active ? <Badge tone="green" dot>Active</Badge> : <Badge tone="amber" dot>Paused</Badge>;
-}
-
-/** Result of a webhook delivery: "✓ 200", "✗ 500", "✗ No answer" or "Retrying". */
-export function DeliveryResultBadge({ status, httpStatus }: { status: WebhookDeliveryStatus; httpStatus?: number | null }) {
-  if (status === "PENDING") return <Badge tone="amber">Retrying{httpStatus ? ` · ${httpStatus}` : ""}</Badge>;
-  const ok = status === "DELIVERED";
-  return <Badge tone={ok ? "green" : "red"}>{ok ? "✓" : "✗"} {httpStatus ?? (ok ? "Delivered" : "No answer")}</Badge>;
 }

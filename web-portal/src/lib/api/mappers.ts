@@ -7,7 +7,6 @@
 import type {
   Alert,
   AnalyticsOverview,
-  ApiKey,
   AttendanceDay,
   AuditLog,
   BlockedAttempt,
@@ -16,8 +15,6 @@ import type {
   Device,
   FaceProfile,
   Holiday,
-  HrmsRowResult,
-  HrmsSyncRun,
   LeaveAdjustment,
   LeaveBalance,
   LeaveRequest,
@@ -30,8 +27,6 @@ import type {
   Shift,
   Site,
   User,
-  Webhook,
-  WebhookDelivery,
 } from "@/lib/types";
 import type { AlertDto } from "./alerts";
 import type { AttendanceDayDto, AttendanceEditRequest } from "./attendance";
@@ -44,13 +39,10 @@ import type { CreateLeaveTypeRequest, LeaveTypeDto } from "./leave-types";
 import type { LeaveBalanceDto, LeaveRequestDto } from "./leaves";
 import type { RegularizationDto } from "./regularizations";
 import type { FaceProfileDto } from "./face";
-import type { HrmsSyncRunDto } from "./hrms-sync";
 import type { AnalyticsOverviewDto } from "./analytics";
 import type { CompanyDto } from "./companies";
 import type { LiveMapUserDto } from "./live-map";
 import type { OvertimePersonDto, OvertimeRequestDto } from "./overtime";
-import type { ApiKeyDto } from "./api-keys";
-import type { WebhookDeliveryDto, WebhookDto } from "./webhooks";
 import type { PunchDto } from "./punches";
 import type { SettingDto, SettingKey } from "./settings";
 import type { CreateShiftRequest, ShiftDto } from "./shifts";
@@ -467,33 +459,6 @@ export const fromFaceProfile = (f: FaceProfileDto, userId: string): FaceProfile 
   modelVersion: f.model_version,
 });
 
-/** startedBy is filled by the caller when it knows the name (the run only carries actor_id). */
-export const fromHrmsSyncRun = (r: HrmsSyncRunDto, startedBy: string | null = null): HrmsSyncRun => {
-  const changed = r.created + r.updated + r.deactivated + r.reactivated + r.errors;
-  return {
-    id: r.id,
-    source: r.source,
-    fileName: r.file_name,
-    status: r.status,
-    startedAt: r.started_at,
-    finishedAt: r.finished_at,
-    startedBy,
-    actorId: r.actor_id,
-    counts: {
-      totalRows: r.total_rows,
-      created: r.created,
-      updated: r.updated,
-      deactivated: r.deactivated,
-      reactivated: r.reactivated,
-      // The server doesn't count these; they are the rows left over.
-      unchanged: Math.max(0, r.total_rows - changed),
-      errors: r.errors,
-    },
-    error: r.error_message,
-    rows: (r.results ?? []).map((x) => ({ row: x.row, employeeCode: x.employee_code, result: x.result.toUpperCase() as HrmsRowResult, message: x.message })),
-  };
-};
-
 export const fromAnalyticsOverview = (a: AnalyticsOverviewDto): AnalyticsOverview => ({
   from: a.from,
   to: a.to,
@@ -530,37 +495,4 @@ export const fromCompany = (c: CompanyDto): Company => ({
   isActive: c.is_active,
   people: c.people ?? null,
   createdAt: c.created_at,
-});
-
-export const fromApiKey = (k: ApiKeyDto): ApiKey => ({
-  id: k.id,
-  name: k.name,
-  prefix: k.key_prefix,
-  scopes: k.scopes,
-  status: k.is_active ? "ACTIVE" : "REVOKED",
-  createdAt: k.created_at,
-  lastUsedAt: k.last_used_at,
-});
-
-export const fromWebhook = (w: WebhookDto): Webhook => ({
-  id: w.id,
-  url: w.url,
-  events: w.events,
-  isActive: w.is_active,
-  createdAt: w.created_at,
-  lastDelivery: w.last_delivery_at && w.last_delivery_status ? { at: w.last_delivery_at, status: w.last_delivery_status } : null,
-  failures: w.failures,
-  pending: w.pending,
-});
-
-export const fromWebhookDelivery = (d: WebhookDeliveryDto): WebhookDelivery => ({
-  id: d.id,
-  event: d.event,
-  status: d.status,
-  attempts: d.attempts,
-  httpStatus: d.status_code,
-  error: d.last_error,
-  deliveredAt: d.delivered_at,
-  createdAt: d.created_at,
-  payload: d.payload,
 });
