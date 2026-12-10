@@ -6,13 +6,16 @@
 
 import type {
   Alert,
+  AnalyticsOverview,
   AttendanceDay,
   AuditLog,
   BlockedAttempt,
+  Company,
   Department,
   Device,
   FaceProfile,
   Holiday,
+  HrmsSyncRun,
   LeaveAdjustment,
   LeaveBalance,
   LeaveRequest,
@@ -37,6 +40,9 @@ import type { CreateLeaveTypeRequest, LeaveTypeDto } from "./leave-types";
 import type { LeaveAdjustmentDto, LeaveBalanceDto, LeaveRequestDto } from "./leaves";
 import type { RegularizationDto } from "./regularizations";
 import type { FaceProfileDto } from "./face";
+import type { HrmsSyncRunDto } from "./hrms-sync";
+import type { AnalyticsOverviewDto } from "./analytics";
+import type { CompanyDto } from "./companies";
 import type { LiveMapUserDto } from "./live-map";
 import type { OvertimePersonDto, OvertimeRequestDto } from "./overtime";
 import type { PunchDto } from "./punches";
@@ -449,4 +455,64 @@ export const fromFaceProfile = (f: FaceProfileDto): FaceProfile => ({
   enrolledBy: f.enrolled_by?.full_name ?? null,
   reenrolReason: f.reenrol_reason,
   attentionReason: f.attention_reason,
+});
+
+export const fromHrmsSyncRun = (r: HrmsSyncRunDto): HrmsSyncRun => ({
+  id: r.id,
+  source: r.source,
+  fileName: r.file_name,
+  status: r.status,
+  startedAt: r.started_at,
+  finishedAt: r.finished_at,
+  startedBy: r.started_by?.full_name ?? null,
+  counts: {
+    totalRows: r.counts.total_rows,
+    created: r.counts.created,
+    updated: r.counts.updated,
+    deactivated: r.counts.deactivated,
+    reactivated: r.counts.reactivated,
+    unchanged: r.counts.unchanged,
+    errors: r.counts.errors,
+  },
+  error: r.error,
+  rows: (r.rows ?? []).map((x) => ({ row: x.row, employeeCode: x.employee_code, result: x.result, message: x.message })),
+});
+
+export const fromAnalyticsOverview = (a: AnalyticsOverviewDto): AnalyticsOverview => ({
+  from: a.from,
+  to: a.to,
+  scope: a.scope,
+  totals: {
+    employees: a.totals.employees,
+    attendancePct: a.totals.attendance_pct,
+    latePct: a.totals.late_pct,
+    lateCount: a.totals.late_count,
+    blockedAttempts: a.totals.blocked_attempts,
+  },
+  months: a.months.map((m) => ({
+    month: m.month,
+    attendancePct: m.attendance_pct,
+    latePct: m.late_pct,
+    lateCount: m.late_count,
+    blockedAttempts: m.blocked_attempts,
+  })),
+  departments: a.departments.map((d) => ({
+    departmentId: d.department_id,
+    departmentName: d.department_name,
+    employees: d.employees,
+    attendancePct: d.attendance_pct,
+    latePct: d.late_pct,
+    lateCount: d.late_count,
+  })),
+  blockedByReason: a.blocked_by_reason.map((r) => ({ reason: r.reason, count: r.count })),
+});
+
+export const fromCompany = (c: CompanyDto): Company => ({
+  id: c.id,
+  code: c.code,
+  name: c.name,
+  isDefault: c.is_default,
+  isActive: c.is_active,
+  people: c.people_count,
+  createdAt: c.created_at,
 });

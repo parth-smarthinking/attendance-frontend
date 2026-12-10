@@ -56,7 +56,7 @@ export function AlertsBell() {
 
   return (
     <div ref={ref} className="relative">
-      <button
+      <button suppressHydrationWarning
         type="button"
         aria-label={count ? `Alerts, ${count} open` : "Alerts"}
         aria-expanded={open}

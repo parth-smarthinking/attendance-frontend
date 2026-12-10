@@ -39,6 +39,9 @@ Admin pages call these through `lib/admin-portal/api.ts`, which maps each result
 | W20 Leave types | `GET /leave-types`\*, `POST /leave-types`\*, `PATCH /leave-types/:id`\* (payloads in `leave-types.ts`; dummy data in `lib/admin-portal/leave-types.ts`) |
 | W21 Regularizations | `GET /regularizations`\*, `POST /regularizations/:id/approve`\*, `POST /regularizations/:id/reject`\* (payloads in `regularizations.ts`; dummy data in `lib/admin-portal/regularizations.ts`) |
 | W18 Face enrolment (Phase 3, Face tab on user detail) | `GET /users/:id/face`\*, `POST /users/:id/face/enrol`\*, `POST /users/:id/face/re-enrol`\*, `POST /users/:id/face/reset`\* (payloads in `face.ts`; dummy data in `lib/admin-portal/face.ts`) |
+| W21 HRMS sync (Phase 3, Super Admin only) | `GET /hrms-sync/template`, `GET /hrms-sync/runs`, `POST /hrms-sync/runs` (multipart `file`), `GET /hrms-sync/runs/:id`; the HR system pushes to `POST /integrations/hrms/files` with an `hrms:write` API key (payloads in `hrms-sync.ts`, field shapes not published yet; dummy data in `lib/admin-portal/hrms-sync.ts`) |
+| W22 Analytics (Phase 3; Managers get their own team) | `GET /analytics/overview?from=&to=&department_id=&site_id=` (months as YYYY-MM, at most 12; payloads in `analytics.ts`, field shapes not published yet; dummy data in `lib/admin-portal/analytics.ts`) |
+| W23 Companies (Phase 3, ORG-01; Super Admin of the default company) | `GET /companies`, `POST /companies` (code, name, first Super Admin), `PATCH /companies/:id` (name, is_active), `GET /companies/current` (payloads in `companies.ts`, request schemas not published yet; dummy data in `lib/admin-portal/companies.ts`) |
 | **Employee pages (`/me`, payloads in `me.ts`)** | |
 | M2/M3 Employee login | `POST /auth/otp/send`, `POST /auth/otp/verify` (device `platform: "WEB"`) |
 | M4 Device pending | `GET /me/today` (`device_status`) |

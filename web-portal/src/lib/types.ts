@@ -408,3 +408,92 @@ export interface FaceProfile {
   /** Why the system asks for re-enrolment (NEEDS_REENROLMENT only). */
   attentionReason: string | null;
 }
+
+/* ---------- HRMS sync (Phase 3, W21) ---------- */
+
+/** Where the file came from: uploaded on this screen, pushed by the HR system, or the nightly inbox pickup. */
+export type HrmsSyncSource = "UPLOAD" | "API" | "INBOX";
+export type HrmsSyncStatus = "COMPLETED" | "FAILED";
+export type HrmsRowResult = "CREATED" | "UPDATED" | "DEACTIVATED" | "REACTIVATED" | "UNCHANGED" | "ERROR";
+
+export interface HrmsSyncCounts {
+  totalRows: number;
+  created: number;
+  updated: number;
+  deactivated: number;
+  reactivated: number;
+  unchanged: number;
+  errors: number;
+}
+
+export interface HrmsSyncRow {
+  row: number;
+  employeeCode: string;
+  result: HrmsRowResult;
+  message: string | null;
+}
+
+export interface HrmsSyncRun {
+  id: string;
+  source: HrmsSyncSource;
+  fileName: string;
+  status: HrmsSyncStatus;
+  startedAt: string;
+  finishedAt: string | null;
+  startedBy: string | null;
+  counts: HrmsSyncCounts;
+  error: string | null;
+  /** Empty in the run list; filled on the detail page and after an upload. */
+  rows: HrmsSyncRow[];
+}
+
+/* ---------- Analytics (Phase 3, W22) ---------- */
+
+export interface AnalyticsTotals {
+  employees: number;
+  attendancePct: number;
+  latePct: number;
+  lateCount: number;
+  blockedAttempts: number;
+}
+
+export interface AnalyticsMonth {
+  /** YYYY-MM */
+  month: string;
+  attendancePct: number;
+  latePct: number;
+  lateCount: number;
+  blockedAttempts: number;
+}
+
+export interface AnalyticsDepartment {
+  departmentId: string;
+  departmentName: string;
+  employees: number;
+  attendancePct: number;
+  latePct: number;
+  lateCount: number;
+}
+
+export interface AnalyticsOverview {
+  from: string;
+  to: string;
+  /** TEAM when a Manager sees only their own team. */
+  scope: "ALL" | "TEAM";
+  totals: AnalyticsTotals;
+  months: AnalyticsMonth[];
+  departments: AnalyticsDepartment[];
+  blockedByReason: { reason: BlockReason; count: number }[];
+}
+
+/* ---------- Companies (Phase 3, W23) ---------- */
+
+export interface Company {
+  id: string;
+  code: string;
+  name: string;
+  isDefault: boolean;
+  isActive: boolean;
+  people: number;
+  createdAt: string;
+}

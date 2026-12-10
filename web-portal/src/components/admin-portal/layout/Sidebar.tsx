@@ -55,7 +55,7 @@ export function Sidebar() {
           <p className="truncate text-[13.5px] font-semibold">{admin.name}</p>
           <p className="truncate text-[12px] text-muted">{fmtRole(admin.role)}</p>
         </div>
-        <button
+        <button suppressHydrationWarning
           type="button"
           aria-label="Log out"
           title="Log out"

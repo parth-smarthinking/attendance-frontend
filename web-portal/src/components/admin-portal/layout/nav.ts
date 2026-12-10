@@ -1,8 +1,11 @@
 import {
   BellRing,
+  Building2,
   CalendarCheck2,
   CalendarDays,
+  ChartLine,
   ClipboardList,
+  CloudCog,
   Clock3,
   Radar,
   FileBarChart2,
@@ -68,10 +71,16 @@ export const NAV: { section: string; items: NavItem[] }[] = [
     ],
   },
   {
+    section: "Integrations",
+    items: [{ href: "/hrms-sync", label: "HRMS sync", icon: CloudCog, roles: ["SUPER_ADMIN"] }],
+  },
+  {
     section: "Insights",
     items: [
+      { href: "/analytics", label: "Analytics", icon: ChartLine, roles: ["SUPER_ADMIN", "ADMIN", "MANAGER"] },
       { href: "/reports", label: "Reports", icon: FileBarChart2 },
       { href: "/settings", label: "Settings", icon: Settings, roles: ["SUPER_ADMIN"] },
+      { href: "/companies", label: "Companies", icon: Building2, roles: ["SUPER_ADMIN"] },
       { href: "/audit-log", label: "Audit Log", icon: History, roles: ["SUPER_ADMIN", "ADMIN"] },
     ],
   },
