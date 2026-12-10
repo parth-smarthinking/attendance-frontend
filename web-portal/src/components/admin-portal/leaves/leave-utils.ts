@@ -34,3 +34,14 @@ export const totalGiven = (b: Ledger) => b.opening + b.credited + b.adjusted;
 /** Running low: 1 day or less left. */
 export const LOW_BALANCE = 1;
 export const isLowBalance = (b: Ledger) => b.balance <= LOW_BALANCE;
+
+/** Leave type attachment rule, in words. */
+export const ATTACHMENT_RULE_LABEL = {
+  NONE: "Not needed",
+  OPTIONAL: "Optional",
+  REQUIRED_ABOVE_DAYS: "Required above some days",
+  ALWAYS: "Always required",
+} as const;
+
+export const fmtAttachmentRule = (rule: keyof typeof ATTACHMENT_RULE_LABEL, afterDays: number | null) =>
+  rule === "REQUIRED_ABOVE_DAYS" ? `Required above ${fmtDays(afterDays ?? 0)}` : ATTACHMENT_RULE_LABEL[rule];

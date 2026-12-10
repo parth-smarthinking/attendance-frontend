@@ -6,8 +6,10 @@ import {
   Clock3,
   Radar,
   FileBarChart2,
+  FilePenLine,
   Fingerprint,
   History,
+  Layers,
   LayoutDashboard,
   MapPin,
   Settings,
@@ -61,6 +63,8 @@ export const NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { href: "/leave-requests", label: "Leave Requests", icon: CalendarCheck2, roles: ["SUPER_ADMIN", "ADMIN", "MANAGER"] },
       { href: "/leave-balances", label: "Leave Balances", icon: WalletCards, roles: ["SUPER_ADMIN", "ADMIN", "MANAGER"] },
+      { href: "/leave-types", label: "Leave Types", icon: Layers, roles: ["SUPER_ADMIN", "ADMIN"] },
+      { href: "/regularizations", label: "Regularizations", icon: FilePenLine, roles: ["SUPER_ADMIN", "ADMIN", "MANAGER"] },
     ],
   },
   {
