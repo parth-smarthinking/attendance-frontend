@@ -9,6 +9,7 @@ import {
   FilePenLine,
   Fingerprint,
   History,
+  KeyRound,
   Layers,
   LayoutDashboard,
   MapPin,
@@ -74,5 +75,9 @@ export const NAV: { section: string; items: NavItem[] }[] = [
       { href: "/settings", label: "Settings", icon: Settings, roles: ["SUPER_ADMIN"] },
       { href: "/audit-log", label: "Audit Log", icon: History, roles: ["SUPER_ADMIN", "ADMIN"] },
     ],
+  },
+  {
+    section: "Integrations",
+    items: [{ href: "/integrations/api-keys", label: "API Keys", icon: KeyRound, roles: ["SUPER_ADMIN"] }],
   },
 ];

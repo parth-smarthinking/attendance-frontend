@@ -6,6 +6,7 @@
 
 import type {
   Alert,
+  ApiKey,
   AttendanceDay,
   AuditLog,
   BlockedAttempt,
@@ -37,6 +38,7 @@ import type { CreateLeaveTypeRequest, LeaveTypeDto } from "./leave-types";
 import type { LeaveAdjustmentDto, LeaveBalanceDto, LeaveRequestDto } from "./leaves";
 import type { RegularizationDto } from "./regularizations";
 import type { FaceProfileDto } from "./face";
+import type { ApiKeyDto } from "./api-keys";
 import type { LiveMapEntryDto } from "./live-map";
 import type { OvertimeRequestDto } from "./overtime";
 import type { PunchDto } from "./punches";
@@ -437,4 +439,19 @@ export const fromFaceProfile = (f: FaceProfileDto): FaceProfile => ({
   enrolledBy: f.enrolled_by?.full_name ?? null,
   reenrolReason: f.reenrol_reason,
   attentionReason: f.attention_reason,
+});
+
+export const fromApiKey = (k: ApiKeyDto): ApiKey => ({
+  id: k.id,
+  name: k.name,
+  prefix: k.prefix,
+  scopes: k.scopes,
+  status: k.status,
+  createdAt: k.created_at,
+  createdBy: k.created_by?.full_name ?? null,
+  expiresAt: k.expires_at,
+  lastUsedAt: k.last_used_at,
+  revokedAt: k.revoked_at,
+  revokedBy: k.revoked_by?.full_name ?? null,
+  revokeReason: k.revoke_reason,
 });
