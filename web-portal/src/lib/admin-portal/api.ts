@@ -505,3 +505,18 @@ export async function downloadFile(path: string, filename: string, query?: Recor
 }
 
 export type { Site };
+
+/* ---------- GET /dev/otps  (DEV ONLY, Super Admin; 404 when real SMS is configured) ---------- */
+
+export interface DevOtp {
+  phone: string;
+  otp: string;
+  sent_at: string;
+  expires_at: string;
+  expired: boolean;
+  /** false when a newer OTP was sent to the same phone (this one no longer works). */
+  latest: boolean;
+  user: { full_name: string; employee_code: string } | null;
+}
+
+export const listDevOtps = () => api.get<DevOtp[]>("/dev/otps");
