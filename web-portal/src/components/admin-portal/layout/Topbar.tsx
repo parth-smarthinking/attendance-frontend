@@ -24,7 +24,7 @@ export function Topbar() {
       </div>
       <div className="ml-auto flex items-center gap-1.5">
         <span className="mr-3 hidden text-[13px] text-muted xl:block">{TODAY ? fmtLongDate(TODAY) : ""}</span>
-        <button type="button" aria-label="Help" className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-porcelain">
+        <button suppressHydrationWarning type="button" aria-label="Help" className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-porcelain">
           <CircleHelp size={19} />
         </button>
         <AlertsBell />

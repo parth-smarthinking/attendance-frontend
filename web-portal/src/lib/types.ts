@@ -211,12 +211,18 @@ export interface OvertimeRequest {
   id: string;
   attendanceDayId: string;
   userId: string;
+  userName: string;
+  employeeCode: string;
   date: string;
-  shiftId: string;
+  /** Only the name comes with the request; times come from the shifts list. */
+  shiftName: string | null;
   workedMinutes: number;
   overtimeMinutes: number;
+  /** Minutes counted on the attendance day after the decision. */
+  approvedOvertimeMinutes: number | null;
   status: RequestStatus;
   approverId: string | null;
+  approverName: string | null;
   approverRemark: string | null;
   requestedAt: string;
   decidedAt: string | null;
@@ -240,42 +246,45 @@ export interface Alert {
   type: AlertType;
   severity: AlertSeverity;
   userId: string;
+  userName: string;
+  employeeCode: string;
   siteId: string | null;
+  siteName: string | null;
   message: string;
-  /** Related ids and coordinates (BRD `data` jsonb). */
+  /** Related ids (BRD `data` jsonb), e.g. attendance_day_id, device_id. */
   data: Record<string, unknown>;
-  /** Position from `data`, when one was captured. */
-  location: LatLng | null;
   status: AlertStatus;
   createdAt: string;
   acknowledgedBy: string | null;
+  acknowledgedByName: string | null;
   acknowledgedAt: string | null;
-  /** Remark given when acknowledging (BRD `remark`). */
-  remark: string | null;
-  /** Assumed: the BRD table has no close columns, but close takes a remark (ALT-03). */
-  closedBy: string | null;
   closedAt: string | null;
-  closeRemark: string | null;
+  /** Latest remark: given on acknowledge, replaced on close. */
+  remark: string | null;
 }
 
 /** Live map entry (BRD MAP-01): latest known position of a checked-in user, from the last ping or punch. */
 export interface LivePosition {
   userId: string;
+  userName: string;
+  employeeCode: string;
   attendanceDayId: string;
   status: AttendanceStatus;
   /** Site the user checked in at. */
-  siteId: string;
-  /** Site whose fence contains the position, or null when outside every fence. */
+  siteId: string | null;
+  /** Site whose fence contains the position. */
   insideSiteId: string | null;
-  /** Distance to the check-in site's centre, in metres. */
-  distanceM: number;
-  position: LatLng;
+  /** Inside the check-in site; null when there is no position. */
+  inside: boolean | null;
+  /** No position, or the position is older than 30 minutes (worked out by the server). */
+  stale: boolean;
+  position: LatLng | null;
+  positionAt: string | null;
   accuracyM: number | null;
   lastSeenAt: string;
   batteryPct: number | null;
-  /** False when the latest ping reported location services OFF (position is the last known one). */
-  locationEnabled: boolean;
-  source: "PING" | "PUNCH";
+  /** From the latest ping; null when only the punch is known. */
+  locationEnabled: boolean | null;
 }
 
 /* ---------- Leave (Phase 2, BRD 9.2) ---------- */
@@ -398,6 +407,95 @@ export interface FaceProfile {
   reenrolReason: string | null;
   /** Why the system asks for re-enrolment (NEEDS_REENROLMENT only). */
   attentionReason: string | null;
+}
+
+/* ---------- HRMS sync (Phase 3, W21) ---------- */
+
+/** Where the file came from: uploaded on this screen, pushed by the HR system, or the nightly inbox pickup. */
+export type HrmsSyncSource = "UPLOAD" | "API" | "INBOX";
+export type HrmsSyncStatus = "COMPLETED" | "FAILED";
+export type HrmsRowResult = "CREATED" | "UPDATED" | "DEACTIVATED" | "REACTIVATED" | "UNCHANGED" | "ERROR";
+
+export interface HrmsSyncCounts {
+  totalRows: number;
+  created: number;
+  updated: number;
+  deactivated: number;
+  reactivated: number;
+  unchanged: number;
+  errors: number;
+}
+
+export interface HrmsSyncRow {
+  row: number;
+  employeeCode: string;
+  result: HrmsRowResult;
+  message: string | null;
+}
+
+export interface HrmsSyncRun {
+  id: string;
+  source: HrmsSyncSource;
+  fileName: string;
+  status: HrmsSyncStatus;
+  startedAt: string;
+  finishedAt: string | null;
+  startedBy: string | null;
+  counts: HrmsSyncCounts;
+  error: string | null;
+  /** Empty in the run list; filled on the detail page and after an upload. */
+  rows: HrmsSyncRow[];
+}
+
+/* ---------- Analytics (Phase 3, W22) ---------- */
+
+export interface AnalyticsTotals {
+  employees: number;
+  attendancePct: number;
+  latePct: number;
+  lateCount: number;
+  blockedAttempts: number;
+}
+
+export interface AnalyticsMonth {
+  /** YYYY-MM */
+  month: string;
+  attendancePct: number;
+  latePct: number;
+  lateCount: number;
+  blockedAttempts: number;
+}
+
+export interface AnalyticsDepartment {
+  departmentId: string;
+  departmentName: string;
+  employees: number;
+  attendancePct: number;
+  latePct: number;
+  lateCount: number;
+}
+
+export interface AnalyticsOverview {
+  from: string;
+  to: string;
+  /** TEAM when a Manager sees only their own team. */
+  scope: "ALL" | "TEAM";
+  totals: AnalyticsTotals;
+  months: AnalyticsMonth[];
+  departments: AnalyticsDepartment[];
+  blockedByReason: { reason: BlockReason; count: number }[];
+}
+
+/* ---------- Companies (Phase 3, W23) ---------- */
+
+export interface Company {
+  id: string;
+  code: string;
+  name: string;
+  isDefault: boolean;
+  isActive: boolean;
+  people: number;
+  createdAt: string;
 }
 
 /* ---------- Integrations: API keys (Phase 3) ---------- */

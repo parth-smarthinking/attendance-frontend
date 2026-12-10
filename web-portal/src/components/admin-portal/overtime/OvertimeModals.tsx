@@ -7,24 +7,29 @@ import { Check, X } from "lucide-react";
 import { Button, Field, KeyValue, Modal, PersonCell, Textarea } from "@/components/shared/ui";
 import { RequestStatusBadge } from "@/components/shared/ui/status";
 import { fmtDate, fmtDateTime, fmtMinutes } from "@/lib/format";
-import { shiftById, userById } from "@/lib/mock-data";
-import { personName } from "@/lib/phase2-people";
-import type { OvertimeRequest } from "@/lib/types";
+import type { OvertimeRequest, Shift } from "@/lib/types";
 
 export type DecisionMode = "approve" | "reject";
+
+const shiftLabel = (name: string | null, shift?: Shift) => (shift ? `${shift.name} · ${shift.start}–${shift.end}` : (name ?? "–"));
 
 /**
  * Approve or reject one or more pending overtime requests with a remark
  * (optional to approve, required to reject). Remount with a new `key` to reset.
+ * `shift` is the full shift for a single request, found by name in the shifts list.
  */
 export function OvertimeDecisionModal({
   mode,
   requests,
+  shiftOf,
+  busy = false,
   onClose,
   onConfirm,
 }: {
   mode: DecisionMode | null;
   requests: OvertimeRequest[];
+  shiftOf: (r: OvertimeRequest) => Shift | undefined;
+  busy?: boolean;
   onClose: () => void;
   onConfirm: (remark: string) => void;
 }) {
@@ -34,12 +39,11 @@ export function OvertimeDecisionModal({
   const remarkMissing = !approve && !remark.trim();
   const totalOt = requests.reduce((s, r) => s + r.overtimeMinutes, 0);
   const single = requests.length === 1 ? requests[0] : null;
-  const user = single ? userById(single.userId) : null;
-  const shift = single ? shiftById(single.shiftId) : null;
+  const shift = single ? shiftOf(single) : undefined;
 
   const submit = () => {
     setTouched(true);
-    if (remarkMissing) return;
+    if (remarkMissing || busy) return;
     onConfirm(remark.trim());
   };
 
@@ -51,23 +55,23 @@ export function OvertimeDecisionModal({
       subtitle={approve ? "Approved minutes count towards the employee's overtime." : "Rejected minutes are not counted as overtime."}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button variant={approve ? "success" : "danger"} onClick={submit}>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button variant={approve ? "success" : "danger"} onClick={submit} disabled={busy}>
             {approve ? <Check size={16} /> : <X size={16} />}
-            {approve ? "Approve" : "Reject"}
+            {busy ? "Saving…" : approve ? "Approve" : "Reject"}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
-        {single && user ? (
+        {single ? (
           <div className="rounded-[var(--radius-control)] border border-line bg-porcelain px-4 py-2">
             <div className="py-2">
-              <PersonCell name={user.fullName} sub={user.employeeCode} size={32} />
+              <PersonCell name={single.userName} sub={single.employeeCode} size={32} />
             </div>
             <div className="divide-y divide-line border-t border-line">
               <KeyValue label="Date" value={fmtDate(single.date)} />
-              <KeyValue label="Shift" value={shift ? `${shift.name} · ${shift.start}–${shift.end}` : "–"} />
+              <KeyValue label="Shift" value={shiftLabel(single.shiftName, shift)} />
               <KeyValue label="Worked" value={fmtMinutes(single.workedMinutes)} />
               <KeyValue label="Overtime" value={`${single.overtimeMinutes} min (${fmtMinutes(single.overtimeMinutes)})`} />
             </div>
@@ -98,16 +102,22 @@ export function OvertimeDecisionModal({
 }
 
 /** Read-only view of a decided (or any) overtime request. */
-export function OvertimeDetailModal({ request, onClose }: { request: OvertimeRequest | null; onClose: () => void }) {
-  const user = request ? userById(request.userId) : null;
-  const shift = request ? shiftById(request.shiftId) : null;
-  const approver = request ? personName(request.approverId) : null;
+export function OvertimeDetailModal({
+  request,
+  shiftOf,
+  onClose,
+}: {
+  request: OvertimeRequest | null;
+  shiftOf: (r: OvertimeRequest) => Shift | undefined;
+  onClose: () => void;
+}) {
+  const shift = request ? shiftOf(request) : undefined;
   return (
     <Modal
       open={!!request}
       onClose={onClose}
       title="Overtime request"
-      subtitle={request && user ? `${user.fullName} · ${fmtDate(request.date)}` : undefined}
+      subtitle={request ? `${request.userName} · ${fmtDate(request.date)}` : undefined}
       footer={
         <>
           {request && (
@@ -122,12 +132,15 @@ export function OvertimeDetailModal({ request, onClose }: { request: OvertimeReq
       {request && (
         <div className="divide-y divide-line">
           <KeyValue label="Status" value={<RequestStatusBadge status={request.status} />} />
-          <KeyValue label="Shift" value={shift ? `${shift.name} · ${shift.start}–${shift.end}` : "–"} />
+          <KeyValue label="Shift" value={shiftLabel(request.shiftName, shift)} />
           <KeyValue label="Worked" value={fmtMinutes(request.workedMinutes)} />
           <KeyValue label="Full day" value={fmtMinutes(shift?.fullDayMin)} />
           <KeyValue label="Overtime" value={`${request.overtimeMinutes} min`} />
+          {request.status === "APPROVED" && request.approvedOvertimeMinutes != null && (
+            <KeyValue label="Counted" value={`${request.approvedOvertimeMinutes} min`} />
+          )}
           <KeyValue label="Requested" value={fmtDateTime(request.requestedAt)} />
-          <KeyValue label="Decided by" value={approver ?? "–"} />
+          <KeyValue label="Decided by" value={request.approverName ?? "–"} />
           <KeyValue label="Decided at" value={fmtDateTime(request.decidedAt)} />
           <KeyValue label="Remark" value={request.approverRemark ?? "–"} className="items-start" />
         </div>
