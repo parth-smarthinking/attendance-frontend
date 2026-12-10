@@ -286,3 +286,99 @@ export interface LivePosition {
   /** From the latest ping; null when only the punch is known. */
   locationEnabled: boolean | null;
 }
+
+/* ---------- Leave (Phase 2, BRD 9.2) ---------- */
+
+/** Same values as the shared Phase 2 RequestStatus. */
+export type LeaveRequestStatus = RequestStatus;
+/** Which half of a single day is taken as leave. */
+export type HalfDaySession = "FIRST_HALF" | "SECOND_HALF";
+
+export interface LeaveAttachment {
+  key: string;
+  fileName: string;
+  sizeBytes: number;
+  mimeType: string;
+}
+
+export interface LeaveRequest {
+  id: string;
+  userId: string;
+  appliedAt: string;
+  fromDate: string;
+  toDate: string;
+  /** Working days charged, after week-offs and holidays (0.5 for a half day). */
+  days: number;
+  halfDay: HalfDaySession | null;
+  reason: string;
+  attachment: LeaveAttachment | null;
+  status: LeaveRequestStatus;
+  approverId: string | null;
+  decidedAt: string | null;
+  remark: string | null;
+}
+
+/** One employee's leave for a year. balance = opening + credited - used + adjusted. */
+export interface LeaveBalance {
+  userId: string;
+  year: number;
+  opening: number;
+  credited: number;
+  /** Latest monthly credit: month as YYYY-MM. */
+  lastCredit: { month: string; days: number } | null;
+  used: number;
+  adjusted: number;
+  /** HR changes made in the month of lastCredit. */
+  adjustedThisMonth: number;
+  balance: number;
+}
+
+/** A manual change to a leave balance (+ adds days, - deducts). */
+export interface LeaveAdjustment {
+  id: string;
+  userId: string;
+  year: number;
+  days: number;
+  reason: string;
+  adjustedByName: string | null;
+  createdAt: string;
+}
+
+/** When a leave application must carry a document (e.g. a medical certificate). */
+export type AttachmentRule = "NONE" | "OPTIONAL" | "REQUIRED_ABOVE_DAYS" | "ALWAYS";
+
+export interface LeaveType {
+  id: string;
+  code: string;
+  name: string;
+  isPaid: boolean;
+  yearlyQuota: number;
+  carryForwardMax: number;
+  allowHalfDay: boolean;
+  attachmentRule: AttachmentRule;
+  /** Only for REQUIRED_ABOVE_DAYS. */
+  attachmentAfterDays: number | null;
+  isActive: boolean;
+}
+
+/* ---------- Regularization (Phase 2) ---------- */
+
+export type RegularizationType = "MISSED_CHECK_IN" | "MISSED_CHECK_OUT" | "MISSED_BOTH" | "WRONG_TIME";
+
+export interface Regularization {
+  id: string;
+  userId: string;
+  requestedAt: string;
+  date: string;
+  type: RegularizationType;
+  /** IST, HH:mm. */
+  requestedIn: string | null;
+  requestedOut: string | null;
+  recordedIn: string | null;
+  recordedOut: string | null;
+  reason: string;
+  status: RequestStatus;
+  approverId: string | null;
+  decidedAt: string | null;
+  remark: string | null;
+}

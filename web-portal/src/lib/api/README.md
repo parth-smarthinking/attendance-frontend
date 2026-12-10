@@ -34,6 +34,10 @@ Admin pages call these through `lib/admin-portal/api.ts`, which maps each result
 | Overtime requests (Phase 2) | `GET /overtime-requests`, `POST /overtime-requests/:id/approve`, `POST /overtime-requests/:id/reject` |
 | Alerts (Phase 2) | `GET /alerts`, `POST /alerts/:id/acknowledge`, `POST /alerts/:id/close` |
 | Live map (Phase 2) | `GET /live-map?site_id=&department_id=` (refreshed every 60 s; Socket.IO `/live` is not used yet) |
+| W18 Leave requests | `GET /leave-requests`\*, `POST /leave-requests/:id/approve`\*, `POST /leave-requests/:id/reject`\* (payloads in `leaves.ts`; page runs on dummy data in `lib/admin-portal/leave-requests.ts` until the backend has these) |
+| W19 Leave balances | `GET /leave-balances?year=`\*, `POST /leave-balances/adjust`\*, `GET /leave-balances/adjustments?user_id=&year=`\* (payloads in `leaves.ts`; dummy data in `lib/admin-portal/leave-balances.ts`) |
+| W20 Leave types | `GET /leave-types`\*, `POST /leave-types`\*, `PATCH /leave-types/:id`\* (payloads in `leave-types.ts`; dummy data in `lib/admin-portal/leave-types.ts`) |
+| W21 Regularizations | `GET /regularizations`\*, `POST /regularizations/:id/approve`\*, `POST /regularizations/:id/reject`\* (payloads in `regularizations.ts`; dummy data in `lib/admin-portal/regularizations.ts`) |
 | **Employee pages (`/me`, payloads in `me.ts`)** | |
 | M2/M3 Employee login | `POST /auth/otp/send`, `POST /auth/otp/verify` (device `platform: "WEB"`) |
 | M4 Device pending | `GET /me/today` (`device_status`) |

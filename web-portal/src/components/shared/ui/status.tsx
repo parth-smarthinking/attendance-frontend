@@ -1,6 +1,6 @@
 "use client";
 
-import type { AlertSeverity, AlertStatus, AlertType, AttendanceStatus, BlockReason, DeviceStatus, PunchReview, RequestStatus } from "@/lib/types";
+import type { AlertSeverity, AlertStatus, AlertType, AttendanceStatus, BlockReason, DeviceStatus, LeaveRequestStatus, PunchReview, RegularizationType, RequestStatus } from "@/lib/types";
 import { humanize } from "@/lib/format";
 
 import { Badge, type Tone } from "./index";
@@ -93,4 +93,21 @@ export function AlertTypeBadge({ type }: { type: AlertType }) {
 const ALERT_STATUS_TONE: Record<AlertStatus, Tone> = { OPEN: "red", ACKNOWLEDGED: "amber", CLOSED: "grey" };
 export function AlertStatusBadge({ status }: { status: AlertStatus }) {
   return <Badge tone={ALERT_STATUS_TONE[status]} dot>{humanize(status)}</Badge>;
+}
+
+/** Leave uses the shared Phase 2 request status colours. */
+export function LeaveStatusBadge({ status }: { status: LeaveRequestStatus }) {
+  return <RequestStatusBadge status={status} />;
+}
+
+/** Phase 2 regularization request type. */
+export const REGULARIZATION_TYPE_META: Record<RegularizationType, { label: string; tone: Tone }> = {
+  MISSED_CHECK_IN: { label: "Missed check-in", tone: "amber" },
+  MISSED_CHECK_OUT: { label: "Missed check-out", tone: "purple" },
+  MISSED_BOTH: { label: "Missed both", tone: "red" },
+  WRONG_TIME: { label: "Wrong time", tone: "blue" },
+};
+export function RegularizationTypeBadge({ type }: { type: RegularizationType }) {
+  const m = REGULARIZATION_TYPE_META[type];
+  return <Badge tone={m.tone}>{m.label}</Badge>;
 }

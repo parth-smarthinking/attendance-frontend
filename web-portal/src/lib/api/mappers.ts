@@ -12,6 +12,11 @@ import type {
   Department,
   Device,
   Holiday,
+  LeaveAdjustment,
+  LeaveBalance,
+  LeaveRequest,
+  LeaveType,
+  Regularization,
   LivePosition,
   OvertimeRequest,
   Punch,
@@ -27,6 +32,9 @@ import type { BlockedAttemptDto } from "./blocked-attempts";
 import type { DepartmentDto } from "./departments";
 import type { DeviceDto } from "./devices";
 import type { CreateHolidayRequest, HolidayDto } from "./holidays";
+import type { CreateLeaveTypeRequest, LeaveTypeDto } from "./leave-types";
+import type { LeaveAdjustmentDto, LeaveBalanceDto, LeaveRequestDto } from "./leaves";
+import type { RegularizationDto } from "./regularizations";
 import type { LiveMapUserDto } from "./live-map";
 import type { OvertimePersonDto, OvertimeRequestDto } from "./overtime";
 import type { PunchDto } from "./punches";
@@ -233,6 +241,24 @@ export const fromHoliday = (h: HolidayDto): Holiday => ({
   isOptional: h.is_optional,
 });
 
+export const fromLeaveRequest = (r: LeaveRequestDto): LeaveRequest => ({
+  id: r.id,
+  userId: r.user.id,
+  appliedAt: r.applied_at,
+  fromDate: r.from_date,
+  toDate: r.to_date,
+  days: r.days,
+  halfDay: r.half_day,
+  reason: r.reason,
+  attachment: r.attachment
+    ? { key: r.attachment.key, fileName: r.attachment.file_name, sizeBytes: r.attachment.size_bytes, mimeType: r.attachment.mime_type }
+    : null,
+  status: r.status,
+  approverId: r.approver?.id ?? null,
+  decidedAt: r.decided_at,
+  remark: r.remark,
+});
+
 export const fromAuditLog = (a: AuditLogDto): AuditLog => ({
   id: Number(a.id),
   createdAt: a.created_at,
@@ -347,4 +373,68 @@ export const toAttendanceEditRequest = (
   ...(after.checkOutAt && after.checkOutAt !== before.checkOutAt ? { check_out_at: after.checkOutAt } : {}),
   ...(after.status !== before.status ? { status: after.status } : {}),
   reason,
+});
+
+export const fromLeaveBalance = (b: LeaveBalanceDto): LeaveBalance => ({
+  userId: b.user.id,
+  year: b.year,
+  opening: b.opening,
+  credited: b.credited,
+  lastCredit: b.last_credit,
+  adjustedThisMonth: b.adjusted_this_month,
+  used: b.used,
+  adjusted: b.adjusted,
+  balance: b.balance,
+});
+
+export const fromLeaveAdjustment = (a: LeaveAdjustmentDto): LeaveAdjustment => ({
+  id: a.id,
+  userId: a.user_id,
+  year: a.year,
+  days: a.days,
+  reason: a.reason,
+  adjustedByName: a.adjusted_by?.full_name ?? null,
+  createdAt: a.created_at,
+});
+
+export const fromLeaveType = (t: LeaveTypeDto): LeaveType => ({
+  id: t.id,
+  code: t.code,
+  name: t.name,
+  isPaid: t.is_paid,
+  yearlyQuota: t.yearly_quota,
+  carryForwardMax: t.carry_forward_max,
+  allowHalfDay: t.allow_half_day,
+  attachmentRule: t.attachment_rule,
+  attachmentAfterDays: t.attachment_after_days,
+  isActive: t.is_active,
+});
+
+export const toLeaveTypeRequest = (t: Omit<LeaveType, "id">): CreateLeaveTypeRequest => ({
+  code: t.code,
+  name: t.name,
+  is_paid: t.isPaid,
+  yearly_quota: t.yearlyQuota,
+  carry_forward_max: t.carryForwardMax,
+  allow_half_day: t.allowHalfDay,
+  attachment_rule: t.attachmentRule,
+  attachment_after_days: t.attachmentRule === "REQUIRED_ABOVE_DAYS" ? t.attachmentAfterDays : null,
+  is_active: t.isActive,
+});
+
+export const fromRegularization = (r: RegularizationDto): Regularization => ({
+  id: r.id,
+  userId: r.user.id,
+  requestedAt: r.requested_at,
+  date: r.date,
+  type: r.type,
+  requestedIn: r.requested_in,
+  requestedOut: r.requested_out,
+  recordedIn: r.recorded_in,
+  recordedOut: r.recorded_out,
+  reason: r.reason,
+  status: r.status,
+  approverId: r.approver?.id ?? null,
+  decidedAt: r.decided_at,
+  remark: r.remark,
 });
