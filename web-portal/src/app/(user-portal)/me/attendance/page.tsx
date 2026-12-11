@@ -32,7 +32,14 @@ const SUMMARY: { key: keyof ReturnType<typeof emptySummary>; status?: Attendance
   { key: "missed_checkout", status: "MISSED_CHECKOUT", label: "Missed checkout" },
   { key: "week_off", status: "WEEK_OFF", label: "Week off" },
   { key: "holiday", status: "HOLIDAY", label: "Holiday" },
+  { key: "on_leave", status: "ON_LEAVE", label: "On leave" },
 ];
+const PUNCH_LABEL: Record<string, { label: string; short: string }> = {
+  CHECK_IN: { label: "Check in", short: "IN" },
+  CHECK_OUT: { label: "Check out", short: "OUT" },
+  BREAK_OUT: { label: "Break start", short: "BRK" },
+  BREAK_IN: { label: "Back from break", short: "BACK" },
+};
 const emptySummary = () => ({ present: 0, late: 0, half_day: 0, absent: 0, missed_checkout: 0, week_off: 0, holiday: 0, on_leave: 0, total_minutes: 0 });
 
 /** M8 — My attendance: month calendar coloured by status, summary counts, day detail (HIS-01…03). */
@@ -88,7 +95,7 @@ function MyAttendancePageScreen() {
       />
 
       {/* HIS-03 summary */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-9">
         {SUMMARY.map((s) => (
           <Card key={s.key} className="px-4 py-3">
             <p className="flex items-center gap-2 text-[12.5px] font-medium text-muted">
@@ -98,7 +105,7 @@ function MyAttendancePageScreen() {
             <p className="mt-1 text-[24px] font-semibold leading-8 tracking-tight">{dash ? "–" : summary[s.key]}</p>
           </Card>
         ))}
-        <Card className="border-primary/20 bg-primary-soft px-4 py-3">
+        <Card className="col-span-2 border-primary/20 bg-primary-soft px-4 py-3 sm:col-span-1">
           <p className="text-[12.5px] font-medium text-primary">Total hours</p>
           <p className="mt-1 text-[24px] font-semibold leading-8 tracking-tight text-primary">{dash ? "–" : fmtMinutes(summary.total_minutes)}</p>
         </Card>
@@ -279,24 +286,31 @@ function DaySheet({ date, onClose }: { date: string | null; onClose: () => void 
               <p className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-muted">Punches</p>
               <ul className="space-y-2">
                 {data.punches.map((p) => (
-                  <li key={p.id} className="flex items-center gap-3 rounded-[12px] border border-line px-3 py-2.5">
+                  <li key={p.id} className={cn("flex items-center gap-3 rounded-[12px] border border-line px-3 py-2.5", p.counted === false && "opacity-60")}>
                     {p.selfie_key ? (
                       <SelfieImage storageKey={p.selfie_key} name="you" size={44} sign={signedUrl} className="rounded-full" />
                     ) : (
                       <span className={cn("flex h-11 w-11 items-center justify-center rounded-full text-[11px] font-semibold", p.punch_type === "CHECK_IN" ? "bg-success-soft text-success" : "bg-[#fdeee3] text-st-halfday")}>
-                        {p.punch_type === "CHECK_IN" ? "IN" : "OUT"}
+                        {PUNCH_LABEL[p.punch_type]?.short ?? "–"}
                       </span>
                     )}
                     <span className="min-w-0 flex-1">
                       <span className="block text-[13.5px] font-semibold">
-                        {p.punch_type === "CHECK_IN" ? "Check in" : "Check out"} · {fmtTime(p.server_time)}
+                        {PUNCH_LABEL[p.punch_type]?.label ?? p.punch_type} · {fmtTime(p.server_time)}
+                        {p.counted === false && (
+                          <span className="ml-2 rounded-full bg-porcelain px-2 py-0.5 text-[11px] font-medium text-muted" title="A later correction or HR edit replaced this time">
+                            Replaced
+                          </span>
+                        )}
                       </span>
                       <span className="block truncate text-[12px] text-muted">
                         {p.source === "AUTO"
                           ? "Automatic check-out by the system"
                           : p.source === "MANUAL"
                             ? "Added by HR"
-                            : `${p.site?.name ?? "–"}${p.is_offline ? " · sent later (offline)" : ""}`}
+                            : p.source === "REGULARIZATION"
+                              ? "From your approved correction"
+                              : `${p.site?.name ?? "–"}${p.is_offline ? " · sent later (offline)" : ""}`}
                       </span>
                     </span>
                   </li>

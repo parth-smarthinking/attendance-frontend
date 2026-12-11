@@ -190,7 +190,7 @@ export interface MonthAttendanceResponse {
 
 export interface MyPunch {
   id: Id;
-  punch_type: PunchType;
+  punch_type: PunchType | "BREAK_OUT" | "BREAK_IN";
   source: string;
   is_offline: boolean;
   synced_at: IsoDateTime | null;
@@ -198,6 +198,8 @@ export interface MyPunch {
   site: SiteRef | null;
   /** Private file; open it through GET /files/signed-url. null once retention deleted it. */
   selfie_key: string | null;
+  /** False for a check-in / check-out that a later correction or HR edit replaced. */
+  counted?: boolean;
 }
 
 export interface DayDetailResponse {

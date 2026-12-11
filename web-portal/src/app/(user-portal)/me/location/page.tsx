@@ -7,6 +7,7 @@ import { CircleCheck, Loader2, LocateFixed, MapPin, ShieldCheck, ShieldX } from 
 import { Button } from "@/components/shared/ui";
 import { queryPermission, requestPermission, type PermissionStateX } from "@/lib/user-portal/location";
 import { clientEvent } from "@/lib/user-portal/api";
+import { employeeNext } from "@/lib/user-portal/auth";
 import { sessionStore } from "@/lib/user-portal/store";
 import { EmployeeGate } from "@/components/user-portal/EmployeeShell";
 
@@ -34,7 +35,7 @@ function LocationPermissionPageScreen() {
   function finish() {
     const s = sessionStore.get();
     if (s && !s.locationIntroSeen) sessionStore.set({ ...s, locationIntroSeen: true });
-    router.replace("/me");
+    router.replace(employeeNext());
   }
 
   async function allow() {
@@ -71,7 +72,13 @@ function LocationPermissionPageScreen() {
               <li>
                 <span className="font-medium text-ink">Safari (iPhone):</span> Settings → Apps → Safari → Location → Allow, or tap “aA” in the address bar → Website Settings.
               </li>
-              <li>Make sure Location is ON in your phone&apos;s quick settings, then come back and tap Try again.</li>
+              <li>
+                <span className="font-medium text-ink">Chrome or Edge (computer):</span> click the icon left of the address bar → Site settings → Location → Allow, then reload.
+              </li>
+              <li>
+                <span className="font-medium text-ink">Mac:</span> also check System Settings → Privacy &amp; Security → Location Services is on for your browser.
+              </li>
+              <li>Make sure Location is ON in your phone&apos;s quick settings (or your computer&apos;s), then come back and tap Try again.</li>
             </ol>
           </div>
         ) : (

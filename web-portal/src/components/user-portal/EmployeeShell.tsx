@@ -41,7 +41,7 @@ export function EmployeeShell({ children }: { children: ReactNode }) {
 
   async function signOut() {
     await logoutEmployee();
-    router.replace("/login");
+    router.replace("/login/employee");
   }
 
   if (bare) {
@@ -188,7 +188,7 @@ export function EmployeeGate({ children }: { children: ReactNode }) {
   const redirect = !hydrated
     ? null
     : !session
-      ? "/login/employee"
+      ? `/login/employee?next=${encodeURIComponent(pathname + window.location.search)}`
       : session.deviceStatus !== "APPROVED" && pathname !== "/me/device-pending"
         ? "/me/device-pending"
         : null;

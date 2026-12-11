@@ -8,7 +8,7 @@ import { ArrowLeft, Loader2, MessageSquareText, Phone } from "lucide-react";
 import { AuthShell, OtpBoxes } from "@/components/shared/auth/AuthShell";
 import { Button } from "@/components/shared/ui";
 import { authErrorMessage } from "@/lib/api";
-import { sendOtp, startEmployeeSession, verifyOtp, WEB_APP_VERSION } from "@/lib/user-portal/auth";
+import { employeeNext, sendOtp, startEmployeeSession, verifyOtp, WEB_APP_VERSION } from "@/lib/user-portal/auth";
 import { describeBrowser, getDeviceUid } from "@/lib/user-portal/store";
 
 /** M2 + M3 — Employee login: mobile number, then a 6-digit SMS OTP (AUTH-01…04). No password. */
@@ -77,7 +77,9 @@ export default function EmployeeLoginPage() {
         },
       });
       startEmployeeSession(res, phone);
-      router.replace(res.device_status === "APPROVED" ? "/me/location" : "/me/device-pending");
+      const next = employeeNext();
+      const keep = next === "/me" ? "" : `?next=${encodeURIComponent(next)}`;
+      router.replace(res.device_status === "APPROVED" ? `/me/location${keep}` : "/me/device-pending");
     } catch (err) {
       setError(authErrorMessage(err, "Couldn't verify the code. Check your connection."));
       setOtp(Array(6).fill(""));

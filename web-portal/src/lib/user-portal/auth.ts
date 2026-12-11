@@ -54,3 +54,10 @@ export async function logoutEmployee() {
     sessionStore.set(null);
   }
 }
+
+/** The /me page to return to after sign-in, from ?next=. Only employee pages, so it can't send people elsewhere. */
+export function employeeNext(): string {
+  if (typeof window === "undefined") return "/me";
+  const next = new URLSearchParams(window.location.search).get("next");
+  return next && /^\/me(\/|\?|$)/.test(next) && !next.startsWith("/me/location") && !next.startsWith("/me/device-pending") ? next : "/me";
+}
