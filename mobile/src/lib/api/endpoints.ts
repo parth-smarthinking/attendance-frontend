@@ -3,6 +3,7 @@ import type {
   ClientEvent,
   DataResponse,
   DayDetail,
+  Holiday,
   HalfDayPart,
   LeaveBalance,
   LeaveRequest,
@@ -86,6 +87,7 @@ export const sendClientEvent = (body: { event: ClientEvent; attempt_type: 'CHECK
 export const getToday = () => data<Today>(api.get('/me/today'));
 export const getMonth = (month: string) => data<MonthAttendance>(api.get('/me/attendance', { params: { month } }));
 export const getDay = (date: string) => data<DayDetail>(api.get(`/me/attendance/${date}`));
+export const getHolidays = (from: string, to: string) => data<Holiday[]>(api.get('/me/holidays', { params: { from, to } }));
 export const getProfile = () => data<Profile>(api.get('/me/profile'));
 export const sendPings = (pings: Ping[]) =>
   data<{ accepted: number; skipped: number; ping_interval_min: number }>(api.post('/me/pings', { pings }));

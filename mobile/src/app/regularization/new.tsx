@@ -9,6 +9,7 @@ import { StackHeader } from '@/components/app/StackHeader';
 import { BottomSheet, Button, Chip, ErrorText, FieldLabel, Input, Screen, SelectField, Txt } from '@/components/ui';
 import { regTypeLabels } from '@/constants/labels';
 import { colors, radius } from '@/constants/theme';
+import { useFormError } from '@/hooks/use-form-error';
 import { createRegularization } from '@/lib/api/endpoints';
 import { errorMessage } from '@/lib/api/errors';
 import { keys, refreshAttendance, useMe } from '@/lib/api/queries';
@@ -44,7 +45,7 @@ export default function NewCorrectionScreen() {
   const [reason, setReason] = useState('');
   const [sheet, setSheet] = useState<null | 'date' | 'in' | 'out'>(null);
   const [month, setMonth] = useState((params.date ?? today).slice(0, 7));
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useFormError([date, type, checkIn, checkOut, siteId, reason]);
   const [busy, setBusy] = useState(false);
 
   const site = sites.find((s) => s.id === siteId) ?? sites.find((s) => s.is_primary) ?? sites[0];

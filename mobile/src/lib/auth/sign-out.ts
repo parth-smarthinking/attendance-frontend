@@ -13,7 +13,9 @@ export async function signOut() {
   await stopPings();
   // Unsent offline punches belong to this employee: never send them under the next sign-in.
   await useOfflineQueue.getState().clear();
+  // Leave first: clearing the session under a mounted screen flashes its signed-out state
+  // (the device screen showed "Waiting for approval", signed in as "–").
+  router.replace('/phone');
   await useAuthStore.getState().signOut();
   queryClient.clear();
-  router.replace('/phone');
 }

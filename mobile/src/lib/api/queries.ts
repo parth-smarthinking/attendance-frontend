@@ -13,6 +13,7 @@ export const keys = {
   today: ['today'] as const,
   month: (m: string) => ['month', m] as const,
   day: (d: string) => ['day', d] as const,
+  holidays: (from: string, to: string) => ['holidays', from, to] as const,
   profile: ['profile'] as const,
   leaveTypes: ['leave-types'] as const,
   balances: (y: number) => ['leave-balances', y] as const,
@@ -44,6 +45,8 @@ export const useToday = () =>
     refetchInterval: 60_000,
   });
 export const useMonth = (month: string) => useQuery({ queryKey: keys.month(month), queryFn: () => ep.getMonth(month) });
+export const useHolidays = (from: string, to: string) =>
+  useQuery({ queryKey: keys.holidays(from, to), queryFn: () => ep.getHolidays(from, to), staleTime: 60 * 60_000 });
 
 /** null when nothing was recorded on that date (404). */
 export const useDay = (date: string | null) =>

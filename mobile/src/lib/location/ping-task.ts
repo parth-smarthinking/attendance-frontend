@@ -20,6 +20,8 @@ const LAST_KEY = 'ping.last_at';
 const INTERVAL_KEY = 'ping.interval_min';
 
 async function stop() {
+  // Forget the last ping so the next check-in (or the next person on this phone) pings straight away.
+  await SecureStore.deleteItemAsync(LAST_KEY).catch(() => undefined);
   try {
     if (await Location.hasStartedLocationUpdatesAsync(PING_TASK)) await Location.stopLocationUpdatesAsync(PING_TASK);
   } catch {
