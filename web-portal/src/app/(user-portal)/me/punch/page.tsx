@@ -12,6 +12,7 @@ import {
   ListChecks,
   Loader2,
   LocateOff,
+  LogOut,
   MapPin,
   Navigation,
   RefreshCcw,
@@ -24,6 +25,7 @@ import {
 
 import { PageHeader } from "@/components/shared/layout/PageHeader";
 import { Button, Card, CardHeader, KeyValue } from "@/components/shared/ui";
+import { STATUS_META } from "@/components/shared/ui/status";
 import { cn } from "@/lib/cn";
 import type { MeTodayResponse, PunchResponse } from "@/lib/api";
 import { getFreshFix, type LocationState } from "@/lib/user-portal/location";
@@ -388,7 +390,18 @@ function SuccessView({ res, onDone }: { res: PunchResponse; onDone: () => void }
             value={<span className={late ? "text-[#a86a10]" : "text-success"}>{late ? `Late by ${res.late_minutes} min` : "On time"}</span>}
           />
         ) : (
-          <Row icon={<Clock3 size={16} />} label="Worked today" value={fmtMinutes(res.punch_type === "CHECK_OUT" ? res.worked_minutes : 0)} />
+          <>
+            <Row icon={<Clock3 size={16} />} label="Worked today" value={res.worked_minutes ? fmtMinutes(res.worked_minutes) : "0h 00m"} />
+            {/* Tell the employee how the day will count, e.g. Absent when far below the shift's half-day hours. */}
+            <Row
+              icon={<CircleCheck size={16} />}
+              label="Day counts as"
+              value={<span style={{ color: STATUS_META[res.status]?.color }}>{STATUS_META[res.status]?.label ?? res.status}</span>}
+            />
+            {res.early_exit_minutes > 0 && (
+              <Row icon={<LogOut size={16} />} label="Left early by" value={<span className="text-[#a86a10]">{fmtMinutes(res.early_exit_minutes)}</span>} />
+            )}
+          </>
         )}
       </div>
       <Button size="lg" className="mt-8 w-full max-w-[340px] rounded-full" onClick={onDone}>

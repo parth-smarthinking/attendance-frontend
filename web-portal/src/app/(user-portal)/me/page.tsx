@@ -119,10 +119,10 @@ function EmployeeHomeScreen() {
           icon={<LogOut size={18} />}
           tone={done ? "navy" : "grey"}
         />
-        <KpiCard label="Worked today" value={worked ? fmtMinutes(worked) : "–"} sub={checkedIn ? "Live, updates every minute" : "Hours on site"} icon={<Timer size={18} />} tone="blue" />
+        <KpiCard label="Worked today" value={checkedIn && !worked ? "0h 00m" : worked ? fmtMinutes(worked) : "–"} sub={checkedIn ? "Live, updates every minute" : "Hours on site"} icon={<Timer size={18} />} tone="blue" />
         <KpiCard
           label="This month"
-          value={summary ? `${summary.present + summary.late} days` : "–"}
+          value={summary ? `${summary.present + summary.late} ${summary.present + summary.late === 1 ? "day" : "days"}` : "–"}
           sub={summary ? `${summary.late} late · ${summary.absent} absent · ${fmtMinutes(summary.total_minutes)}` : "Loading…"}
           icon={<CalendarCheck2 size={18} />}
           tone="purple"

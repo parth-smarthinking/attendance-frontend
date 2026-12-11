@@ -39,7 +39,7 @@ function DevicePendingPageScreen() {
 
   async function signOut() {
     await logoutEmployee();
-    router.replace("/login");
+    router.replace("/login/employee");
   }
 
   return (
