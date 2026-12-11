@@ -8,6 +8,7 @@ import { useToday } from "@/lib/today";
 import { fmtLongDate, fmtRole } from "@/lib/format";
 
 import { AlertsBell } from "./AlertsBell";
+import { DeptScopePicker } from "./DeptScopePicker";
 
 export function Topbar() {
   const TODAY = useToday();
@@ -23,7 +24,8 @@ export function Topbar() {
         <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-line bg-white px-1.5 text-[11px] text-subtle">⌘K</kbd>
       </div>
       <div className="ml-auto flex items-center gap-1.5">
-        <span className="mr-3 hidden text-[13px] text-muted xl:block">{TODAY ? fmtLongDate(TODAY) : ""}</span>
+        <DeptScopePicker />
+        <span className="mx-3 hidden text-[13px] text-muted xl:block">{TODAY ? fmtLongDate(TODAY) : ""}</span>
         <button suppressHydrationWarning type="button" aria-label="Help" className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-porcelain">
           <CircleHelp size={19} />
         </button>

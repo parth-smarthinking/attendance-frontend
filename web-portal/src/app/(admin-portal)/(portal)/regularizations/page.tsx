@@ -17,13 +17,15 @@ import {
   regularizationToday,
   type RegularizationRow,
 } from "@/lib/admin-portal/regularizations";
+import { useDeptScope } from "@/lib/admin-portal/dept-scope";
+import { listUsers } from "@/lib/admin-portal/api";
 import { businessToday, fmtDate, fmtDateTime } from "@/lib/format";
 import type { RegularizationType, RequestStatus } from "@/lib/types";
 import { useAsync } from "@/lib/use-async";
 
 async function loadPage() {
-  const [requests, filters] = await Promise.all([listRegularizations(), loadRegularizationFilters()]);
-  return { requests, ...filters };
+  const [requests, filters, users] = await Promise.all([listRegularizations(), loadRegularizationFilters(), listUsers()]);
+  return { requests, ...filters, deptOf: new Map(users.map((u) => [u.id, u.departmentId])) };
 }
 
 type Tab = Exclude<RequestStatus, "CANCELLED"> | "ALL";
@@ -39,6 +41,7 @@ export default function RegularizationsPage() {
   const today = regularizationToday();
   const month = today.slice(0, 7);
   const list = useMemo(() => data?.requests ?? [], [data]);
+  const [deptId] = useDeptScope(); // top-bar department filter
   const [tab, setTab] = useState<Tab>("PENDING");
   const [query, setQuery] = useState("");
   const [type, setType] = useState<"" | RegularizationType>("");
@@ -65,6 +68,7 @@ export default function RegularizationsPage() {
     return (
       (!type || r.type === type) &&
       (!siteId || r.site?.id === siteId) &&
+      (!deptId || data?.deptOf.get(r.user.id) === deptId) &&
       (!from || r.date >= from) &&
       (!to || r.date <= to) &&
       (!q || `${r.user.fullName} ${r.user.employeeCode} ${r.reason}`.toLowerCase().includes(q))
@@ -183,7 +187,7 @@ export default function RegularizationsPage() {
             </Button>
           )}
           <div className="ml-auto flex items-center gap-2 text-[13px] text-muted">
-            {rows.length} requests
+            {rows.length} {rows.length === 1 ? "request" : "requests"}
             <PageSizeSelect value={pageSize} onChange={(n) => { setPageSize(n); setPage(1); }} />
           </div>
         </div>

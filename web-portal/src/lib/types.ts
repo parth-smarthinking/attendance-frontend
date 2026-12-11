@@ -17,7 +17,8 @@ export type AttendanceStatus =
   | "ABSENT"
   | "MISSED_CHECKOUT"
   | "WEEK_OFF"
-  | "HOLIDAY";
+  | "HOLIDAY"
+  | "ON_LEAVE";
 export type BlockReason =
   | "LOCATION_OFF"
   | "PERMISSION_DENIED"
@@ -42,6 +43,8 @@ export interface Department {
   id: string;
   name: string;
   code: string;
+  /** False once deactivated: kept for existing users, not offered for new picks. */
+  isActive?: boolean;
 }
 
 export interface Site {
@@ -309,6 +312,8 @@ export interface LeaveRequest {
   toDate: string;
   /** Working days charged, after week-offs and holidays (0.5 for a half day). */
   days: number;
+  /** Kind of leave applied for (Casual, Sick…). */
+  leaveType: { id: string; code: string; name: string };
   halfDay: HalfDaySession | null;
   reason: string;
   attachment: LeaveAttachment | null;

@@ -198,6 +198,8 @@ export interface UserImportRowResult {
   employee_code: string;
   result: "Created" | "Updated" | "Error";
   message: string | null;
+  /** True when the employee code already exists, so the row updates that person (set on error rows too). */
+  existing?: boolean | null;
 }
 
 /** POST /users/import. Each row is saved on its own: good rows go in even when others fail. */

@@ -14,10 +14,13 @@ export const STATUS_META: Record<AttendanceStatus, { label: string; tone: Tone; 
   MISSED_CHECKOUT: { label: "Missed Checkout", tone: "purple", letter: "M", color: "#7c5cd6" },
   WEEK_OFF: { label: "Week Off", tone: "grey", letter: "W", color: "#8a94a6" },
   HOLIDAY: { label: "Holiday", tone: "blue", letter: "HO", color: "#2864c5" },
+  ON_LEAVE: { label: "On Leave", tone: "blue", letter: "OL", color: "#0e8ea0" },
 };
 
 export function StatusBadge({ status }: { status: AttendanceStatus }) {
   const m = STATUS_META[status];
+  // A status added on the server later must not crash the page.
+  if (!m) return <Badge tone="grey">{humanize(String(status))}</Badge>;
   return (
     <Badge tone={m.tone} dot>
       {m.label}

@@ -12,6 +12,7 @@ import { addDays, compare, downloadCsv, istDate } from "@/components/admin-porta
 import { AlertActionModal, AlertDetailModal, AlertMapModal, type AlertAction } from "@/components/admin-portal/alerts/AlertModals";
 import { LoadState, PageNotice, type Notice } from "@/components/admin-portal/PageNotice";
 import { acknowledgeAlert, closeAlert, findOpenAlert, listAlerts, listUsers } from "@/lib/admin-portal/api";
+import { useDeptScope } from "@/lib/admin-portal/dept-scope";
 import { useRefData } from "@/lib/admin-portal/ref-data";
 import { notifyAlertsChanged, useAlertsVersion } from "@/lib/alerts-store";
 import { errorMessage } from "@/lib/api";
@@ -50,6 +51,8 @@ export default function AlertsPage() {
   );
   const alerts = useMemo(() => data ?? [], [data]);
   const { data: allUsers } = useAsync(listUsers, []);
+  const [deptId] = useDeptScope(); // top-bar department filter
+  const deptOfUser = useMemo(() => new Map((allUsers ?? []).map((u) => [u.id, u.departmentId])), [allUsers]);
   const trackedUsers = useMemo(() => (allUsers ?? []).filter((u) => u.isAttendanceTracked), [allUsers]);
   const { sites } = useRefData();
 
@@ -89,10 +92,12 @@ export default function AlertsPage() {
       if (types.length && !types.includes(a.type)) return false;
       if (siteId && a.siteId !== siteId) return false;
       if (userId && a.userId !== userId) return false;
+      // alerts not tied to a person are hidden while a department is picked
+      if (deptId && (!a.userId || deptOfUser.get(a.userId) !== deptId)) return false;
       if (q && !`${a.userName} ${a.employeeCode} ${a.message}`.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [alerts, types, siteId, userId, query]);
+  }, [alerts, types, siteId, userId, deptId, deptOfUser, query]);
 
   const open = base.filter((a) => a.status === "OPEN");
   const openBy = (s: AlertSeverity) => open.filter((a) => a.severity === s).length;

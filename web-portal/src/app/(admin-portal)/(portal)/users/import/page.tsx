@@ -80,6 +80,7 @@ export default function BulkImportPage() {
   const { errors, outcome } = check.data && check.data.csv === csv ? check.data : { errors: noErrors, outcome: rows.map(() => "CREATE" as const) };
   const errorCells = errors.reduce((n, e) => n + Object.keys(e).length, 0);
   const errorRows = errors.filter((e) => Object.keys(e).length).length;
+  const updateRows = outcome.filter((o, i) => o === "UPDATE" && !Object.keys(errors[i] ?? {}).length).length;
 
   const load = (name: string, text: string) => {
     const { rows: parsed, error } = rowsFromCsv(text);
@@ -286,6 +287,18 @@ export default function BulkImportPage() {
             </div>
           )}
 
+          {updateRows > 0 && (
+            <div className="mb-5 flex items-start gap-3 rounded-[var(--radius-card)] border border-warning/50 bg-warning-soft px-5 py-4 text-[14px] text-ink">
+              <RefreshCw size={18} className="mt-0.5 shrink-0 text-warning" />
+              <p>
+                <span className="font-semibold">
+                  {updateRows} {updateRows === 1 ? "row matches an employee who already exists." : "rows match employees who already exist."}
+                </span>{" "}
+                <span className="text-muted">Importing will overwrite their details with the values in the file (rows marked “Update”). Remove those rows if you only meant to add new people.</span>
+              </p>
+            </div>
+          )}
+
           <div className="mb-4 flex flex-wrap items-center gap-4">
             <SearchInput value={query} onChange={setQuery} placeholder="Search rows" className="w-72" />
             <Checkbox checked={onlyErrors} onChange={setOnlyErrors} label="Show only rows with errors" />
@@ -296,6 +309,7 @@ export default function BulkImportPage() {
               <thead>
                 <tr>
                   <Th className="w-14">Row</Th>
+                  <Th>Action</Th>
                   {IMPORT_COLUMNS.map((c) => (
                     <Th key={c}>{COLUMN_LABELS[c]}</Th>
                   ))}
@@ -306,6 +320,13 @@ export default function BulkImportPage() {
                 {preview.map(({ r, i }) => (
                   <Tr key={`${r._row}-${i}`}>
                     <Td className="px-3 text-muted">{r._row}</Td>
+                    <Td className="px-2">
+                      {outcome[i] === "UPDATE" ? (
+                        <Badge tone="amber" dot>Update</Badge>
+                      ) : (
+                        <Badge tone="green" dot>New</Badge>
+                      )}
+                    </Td>
                     {IMPORT_COLUMNS.map((c) => {
                       const err = errors[i][c];
                       return (
@@ -345,7 +366,7 @@ export default function BulkImportPage() {
                 ))}
                 {!preview.length && (
                   <tr>
-                    <Td colSpan={IMPORT_COLUMNS.length + 2}>
+                    <Td colSpan={IMPORT_COLUMNS.length + 3}>
                       <EmptyState icon={<CircleCheck size={28} />} title={rows.length ? "No rows match" : "No rows left"} text={rows.length ? "Clear the search or the error filter." : "Upload another file to continue."} />
                     </Td>
                   </tr>

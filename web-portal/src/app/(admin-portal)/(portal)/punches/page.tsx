@@ -30,6 +30,7 @@ import { fmtDate, fmtTime, humanize } from "@/lib/format";
 import { LoadState, PageNotice, errorNotice, type Notice } from "@/components/admin-portal/PageNotice";
 import { SelfieImage } from "@/components/admin-portal/SelfieImage";
 import { listPunches, listUsers, reviewPunch, type PunchRow } from "@/lib/admin-portal/api";
+import { useDeptScope } from "@/lib/admin-portal/dept-scope";
 import { useRefData } from "@/lib/admin-portal/ref-data";
 import { useToday } from "@/lib/today";
 import { useAsync } from "@/lib/use-async";
@@ -60,6 +61,8 @@ export default function PunchesPage() {
   const punches = useMemo(() => data ?? [], [data]);
   const { sites, siteById } = useRefData();
   const { data: allUsers } = useAsync(listUsers, []);
+  const [deptId] = useDeptScope(); // top-bar department filter
+  const deptOfUser = useMemo(() => new Map((allUsers ?? []).map((u) => [u.id, u.departmentId])), [allUsers]);
   const trackedUsers = useMemo(() => (allUsers ?? []).filter((u) => u.isAttendanceTracked), [allUsers]);
   const [notice, setNotice] = useState<Notice>(null);
   const [query, setQuery] = useState("");
@@ -85,6 +88,7 @@ export default function PunchesPage() {
       if (!inRange(istDate(p.serverTime), from, to)) return false;
       if (userId && p.userId !== userId) return false;
       if (siteId && p.siteId !== siteId) return false;
+      if (deptId && deptOfUser.get(p.userId) !== deptId) return false;
       if (type && p.type !== type) return false;
       if (review && (reviews[p.id]?.review ?? p.review) !== review) return false;
       if (mismatchOnly && !p.timeMismatch) return false;
@@ -93,7 +97,7 @@ export default function PunchesPage() {
     });
     const get = SORT_VALUE[sort.key];
     return filtered.sort((a, b) => (sort.dir === "asc" ? 1 : -1) * compare(get(a), get(b)));
-  }, [punches, from, to, query, userId, siteId, type, review, mismatchOnly, reviews, sort]);
+  }, [punches, from, to, query, userId, siteId, deptId, deptOfUser, type, review, mismatchOnly, reviews, sort]);
 
   const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
   const reset = () => {

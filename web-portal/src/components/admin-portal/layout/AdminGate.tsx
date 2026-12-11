@@ -20,7 +20,8 @@ export function AdminGate() {
   const pathname = usePathname();
 
   useEffect(() => {
-    if (hydrated && !signedIn) router.replace(`/login/admin?next=${encodeURIComponent(pathname)}`);
+    // Keep the page's filters (?from=…) so the visitor lands exactly where they were.
+    if (hydrated && !signedIn) router.replace(`/login/admin?next=${encodeURIComponent(pathname + window.location.search)}`);
   }, [hydrated, signedIn, pathname, router]);
 
   // Fresh profile (name, email, role) once per visit; also proves the session still works.

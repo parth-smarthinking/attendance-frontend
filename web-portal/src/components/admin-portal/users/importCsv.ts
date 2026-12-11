@@ -131,7 +131,7 @@ export function checkFromServer(res: UserImportValidateResponse, count: number):
     errors[i][col] = errors[i][col] ? `${errors[i][col]} ${e.message}` : e.message;
   }
   for (const r of res.results) {
-    if (r.result === "Updated" && outcome[r.row - 2]) outcome[r.row - 2] = "UPDATE";
+    if ((r.result === "Updated" || r.existing) && outcome[r.row - 2]) outcome[r.row - 2] = "UPDATE";
   }
   return { errors, outcome };
 }
