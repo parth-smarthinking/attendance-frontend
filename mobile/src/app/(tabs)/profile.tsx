@@ -7,6 +7,7 @@ import { ActivityIndicator, Alert, RefreshControl, StyleSheet, Switch, View } fr
 import { AppHeader } from '@/components/app/AppHeader';
 import { Avatar, Badge, Button, Card, CardHeader, ErrorText, Row, Screen, Txt } from '@/components/ui';
 import { colors } from '@/constants/theme';
+import { usePullRefresh } from '@/hooks/use-pull-refresh';
 import { errorMessage } from '@/lib/api/errors';
 import { useMe, useProfile, useSignedUrl } from '@/lib/api/queries';
 import { signOut } from '@/lib/auth/sign-out';
@@ -32,6 +33,7 @@ const phoneLabel = (p: string) => {
 export default function ProfileScreen() {
   const q = useProfile();
   const meQ = useMe();
+  const pull = usePullRefresh(() => Promise.all([q.refetch(), meQ.refetch()]));
   const p = q.data;
   const me = meQ.data;
   const photo = useSignedUrl(p?.profile_photo_key).data;
@@ -73,11 +75,8 @@ export default function ProfileScreen() {
       header={<AppHeader />}
       refreshControl={
         <RefreshControl
-          refreshing={q.isRefetching}
-          onRefresh={() => {
-            void q.refetch();
-            void meQ.refetch();
-          }}
+          refreshing={pull.refreshing}
+          onRefresh={pull.onRefresh}
           tintColor={colors.primary}
         />
       }

@@ -8,6 +8,7 @@ import { MonthCalendar } from '@/components/app/MonthCalendar';
 import { Badge, BottomSheet, Button, Card, CardHeader, EmptyState, Grid2, PageTitle, Row, Screen, StatusBadge, Txt } from '@/components/ui';
 import { punchTitles } from '@/constants/labels';
 import { colors, radius, statusColors, statusLabels } from '@/constants/theme';
+import { usePullRefresh } from '@/hooks/use-pull-refresh';
 import { errorMessage } from '@/lib/api/errors';
 import { useDay, useMe, useMonth, useSignedUrl } from '@/lib/api/queries';
 import { addDays, fmtDate, fmtLongDate, fmtMinutes, fmtTime, fmtWeekday, fromYmd, todayYmd } from '@/lib/format';
@@ -50,13 +51,14 @@ export default function AttendanceScreen() {
   }, [linked]);
 
   const q = useMonth(month);
+  const pull = usePullRefresh(() => q.refetch());
   const days = useMemo(() => q.data?.days ?? [], [q.data]);
   const byDate = useMemo(() => new Map(days.map((d) => [d.date, d])), [days]);
   const summary = q.data?.summary;
   const list = [...days].reverse();
 
   return (
-    <Screen header={<AppHeader />} refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={colors.primary} />}>
+    <Screen header={<AppHeader />} refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={colors.primary} />}>
       <PageTitle title="My attendance" subtitle="Your month at a glance. Tap a day to see its punches." />
 
       <Card>

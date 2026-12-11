@@ -69,7 +69,7 @@ export default function DevicePendingScreen() {
           <Row label="Device ID" value={<Txt size={12} style={{ fontVariant: ['tabular-nums'] }}>{device ? `${device.device_uid.slice(0, 18)}…` : '–'}</Txt>} />
           <Row label="Signed in as" value={name || '–'} last />
         </Card>
-        {checked && !error && (
+        {checked && !rejected && !error && (
           <Txt size={13} color={colors.warningInk} style={[styles.text, { marginTop: 16 }]}>
             Still waiting for approval. Try again in a little while.
           </Txt>

@@ -8,6 +8,7 @@ import { StackHeader } from '@/components/app/StackHeader';
 import { Card, EmptyState, ErrorText, Screen, Txt } from '@/components/ui';
 import { colors } from '@/constants/theme';
 import { useNow } from '@/hooks/use-now';
+import { usePullRefresh } from '@/hooks/use-pull-refresh';
 import { markNotificationRead } from '@/lib/api/endpoints';
 import { errorMessage } from '@/lib/api/errors';
 import { keys, useNotifications } from '@/lib/api/queries';
@@ -34,6 +35,7 @@ function target(n: Notice) {
 export default function NotificationsScreen() {
   const qc = useQueryClient();
   const q = useNotifications();
+  const pull = usePullRefresh(() => q.refetch());
   const items = q.data?.data ?? [];
   const unread = q.data?.unread_count ?? 0;
   const now = useNow(60_000);
@@ -90,7 +92,7 @@ export default function NotificationsScreen() {
         />
       }
       bottomInset
-      refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={colors.primary} />}
+      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={colors.primary} />}
     >
       <ErrorText>{error}</ErrorText>
       <Card padded={false}>

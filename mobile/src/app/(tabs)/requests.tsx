@@ -11,6 +11,7 @@ import { colors, radius, shadow } from '@/constants/theme';
 import { cancelLeave, getSignedUrl } from '@/lib/api/endpoints';
 import { errorMessage } from '@/lib/api/errors';
 import { keys, useLeaveBalances, useLeaveRequests, useRegularizations } from '@/lib/api/queries';
+import { usePullRefresh } from '@/hooks/use-pull-refresh';
 import { fmtDate, fmtLongDate, fmtTime, todayYmd, toYmd } from '@/lib/format';
 import type { LeaveRequest, Regularization } from '@/types/api';
 
@@ -25,18 +26,14 @@ export default function RequestsScreen() {
   const balances = useLeaveBalances(year);
   const requests = useLeaveRequests();
   const regs = useRegularizations();
-  const refreshing = balances.isRefetching || requests.isRefetching || regs.isRefetching;
+  const pull = usePullRefresh(() => Promise.all([balances.refetch(), requests.refetch(), regs.refetch()]));
   return (
     <Screen
       header={<AppHeader />}
       refreshControl={
         <RefreshControl
-          refreshing={refreshing}
-          onRefresh={() => {
-            void balances.refetch();
-            void requests.refetch();
-            void regs.refetch();
-          }}
+          refreshing={pull.refreshing}
+          onRefresh={pull.onRefresh}
           tintColor={colors.primary}
         />
       }

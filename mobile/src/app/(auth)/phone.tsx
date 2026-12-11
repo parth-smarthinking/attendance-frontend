@@ -6,13 +6,14 @@ import { StyleSheet, TextInput, View } from 'react-native';
 import { AuthLayout } from '@/components/app/AuthLayout';
 import { Button, ErrorText, Txt } from '@/components/ui';
 import { colors, fonts } from '@/constants/theme';
+import { useFormError } from '@/hooks/use-form-error';
 import { sendOtp } from '@/lib/api/endpoints';
 import { errorMessage } from '@/lib/api/errors';
 
 /** M2: Login with mobile number (+91), then Send OTP. */
 export default function PhoneScreen() {
   const [digits, setDigits] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useFormError([digits]);
   const [busy, setBusy] = useState(false);
   const [focused, setFocused] = useState(false);
 

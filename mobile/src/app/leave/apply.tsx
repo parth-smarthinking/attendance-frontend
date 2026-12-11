@@ -9,18 +9,19 @@ import { MonthCalendar } from '@/components/app/MonthCalendar';
 import { StackHeader } from '@/components/app/StackHeader';
 import { BottomSheet, Button, Chip, ErrorText, FieldLabel, Input, Screen, SelectField, Txt } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
+import { useFormError } from '@/hooks/use-form-error';
 import { applyLeave, type UploadFile } from '@/lib/api/endpoints';
 import { errorMessage } from '@/lib/api/errors';
-import { keys, useLeaveBalances, useLeaveTypes, useMe } from '@/lib/api/queries';
+import { keys, useHolidays, useLeaveBalances, useLeaveTypes, useMe } from '@/lib/api/queries';
 import { addDays, fmtDate, fmtLongDate, fmtWeekday, fromYmd, todayYmd } from '@/lib/format';
 
 type Half = 'FULL' | 'FIRST_HALF' | 'SECOND_HALF';
 const MAX_BYTES = 4 * 1024 * 1024;
 
-/** Working days in a range, leaving out week offs. Holidays are left out by the server, which has the final count. */
-function countDays(from: string, to: string, weekOffs: number[]) {
+/** Working days in a range, leaving out week offs and holidays, as the server counts them. */
+function countDays(from: string, to: string, isOff: (d: string) => boolean) {
   let n = 0;
-  for (let d = from; d <= to; d = addDays(d, 1)) if (!weekOffs.includes(fromYmd(d).getDay())) n++;
+  for (let d = from; d <= to; d = addDays(d, 1)) if (!isOff(d)) n++;
   return n;
 }
 
@@ -30,6 +31,10 @@ export default function ApplyLeaveScreen() {
   const typesQ = useLeaveTypes();
   const balances = useLeaveBalances(new Date().getFullYear()).data ?? [];
   const weekOffs = useMe().data?.shift?.week_off_days ?? [];
+  const minDate = addDays(todayYmd(), -30);
+  const holidayList = useHolidays(minDate, addDays(minDate, 366)).data;
+  const holidays = new Map((holidayList ?? []).map((h) => [h.date, h.name]));
+  const isOff = (d: string) => holidays.has(d) || weekOffs.includes(fromYmd(d).getDay());
   const types = typesQ.data ?? [];
   const [typeId, setTypeId] = useState<string | null>(null);
   const [from, setFrom] = useState<string | null>(null);
@@ -39,16 +44,15 @@ export default function ApplyLeaveScreen() {
   const [file, setFile] = useState<(UploadFile & { size?: number }) | null>(null);
   const [picking, setPicking] = useState(false);
   const [month, setMonth] = useState(todayYmd().slice(0, 7));
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useFormError([typeId, from, to, half, reason, file?.uri]);
   const [busy, setBusy] = useState(false);
 
   const type = types.find((t) => t.id === typeId) ?? types[0];
   const balance = balances.find((b) => b.leave_type.id === type?.id);
   const single = !!from && (!to || to === from);
   const isHalf = single && half !== 'FULL' && !!type?.allow_half_day;
-  const days = from ? (isHalf ? 0.5 : countDays(from, to ?? from, weekOffs)) : 0;
+  const days = from ? (isHalf ? 0.5 : countDays(from, to ?? from, isOff)) : 0;
   const needsFile = !!type && type.requires_attachment_after_days !== null && days > type.requires_attachment_after_days;
-  const minDate = addDays(todayYmd(), -30);
 
   function pick(d: string) {
     if (!from || (from && to) || d < from) {
@@ -69,7 +73,7 @@ export default function ApplyLeaveScreen() {
   async function submit() {
     if (!type) return setError('Pick a leave type.');
     if (!from) return setError('Pick the dates of your leave.');
-    if (days === 0) return setError('These dates are all week offs. Pick working days.');
+    if (days === 0) return setError('These dates are all week offs or holidays. Pick working days.');
     if (balance && type.yearly_quota > 0 && days > balance.balance) return setError(`You have ${balance.balance} ${type.name.toLowerCase()} days left.`);
     if (!reason.trim()) return setError('Add a short reason.');
     if (needsFile && !file) return setError(`Attach a document for ${type.name.toLowerCase()} longer than ${type.requires_attachment_after_days} days.`);
@@ -180,11 +184,11 @@ export default function ApplyLeaveScreen() {
           today={todayYmd()}
           selected={{ from, to }}
           isDisabled={(d) => d < minDate}
-          mutedOf={(d) => weekOffs.includes(fromYmd(d).getDay())}
+          mutedOf={isOff}
           onPress={pick}
         />
         <Txt size={12} color={colors.muted} style={{ marginTop: 8 }}>
-          Grey days are week offs. Week offs and holidays aren&apos;t counted as leave.
+          Grey days are week offs and holidays. They aren&apos;t counted as leave.
         </Txt>
       </BottomSheet>
     </Screen>

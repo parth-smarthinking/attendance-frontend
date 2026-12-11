@@ -231,6 +231,13 @@ export interface MonthSummary {
   total_minutes: number;
 }
 
+/** GET /me/holidays?from&to: company-wide holidays and those of the employee's sites. */
+export interface Holiday {
+  date: string;
+  name: string;
+  is_optional: boolean;
+}
+
 /** GET /me/attendance?month=YYYY-MM */
 export interface MonthAttendance {
   month: string;

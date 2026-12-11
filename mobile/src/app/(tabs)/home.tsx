@@ -10,6 +10,7 @@ import { LocationBanner } from '@/components/app/LocationBanner';
 import { Badge, Button, Card, CardHeader, Grid2, KpiCard, Screen, StatusBadge, Txt } from '@/components/ui';
 import { MAX_CONTENT_WIDTH, colors, radius } from '@/constants/theme';
 import { useNow } from '@/hooks/use-now';
+import { usePullRefresh } from '@/hooks/use-pull-refresh';
 import { sendClientEvent } from '@/lib/api/endpoints';
 import { errorMessage } from '@/lib/api/errors';
 import { useMonth, useToday } from '@/lib/api/queries';
@@ -25,6 +26,7 @@ export default function HomeScreen() {
   const today = todayQ.data;
   const date = today?.date ?? todayYmd();
   const monthQ = useMonth(date.slice(0, 7));
+  const pull = usePullRefresh(() => Promise.all([todayQ.refetch(), monthQ.refetch()]));
   const name = useAuthStore((s) => s.user?.full_name ?? '');
   const queued = useOfflineQueue((s) => s.items);
   const syncing = useOfflineQueue((s) => s.syncing);
@@ -113,10 +115,9 @@ export default function HomeScreen() {
       header={<AppHeader />}
       refreshControl={
         <RefreshControl
-          refreshing={todayQ.isRefetching}
+          refreshing={pull.refreshing}
           onRefresh={() => {
-            void todayQ.refetch();
-            void monthQ.refetch();
+            pull.onRefresh();
             retry();
           }}
           tintColor={colors.primary}
