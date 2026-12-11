@@ -28,6 +28,7 @@ import { cn } from "@/lib/cn";
 import { fmtDate, fmtTime, humanize } from "@/lib/format";
 import { LoadState } from "@/components/admin-portal/PageNotice";
 import { listBlockedAttempts, listUsers, type BlockedRow } from "@/lib/admin-portal/api";
+import { useDeptScope } from "@/lib/admin-portal/dept-scope";
 import { useToday } from "@/lib/today";
 import { useAsync } from "@/lib/use-async";
 import type { BlockReason } from "@/lib/types";
@@ -73,6 +74,8 @@ export default function BlockedAttemptsPage() {
   );
   const blockedAttempts = useMemo(() => data ?? [], [data]);
   const { data: allUsers } = useAsync(listUsers, []);
+  const [deptId] = useDeptScope(); // top-bar department filter
+  const deptOfUser = useMemo(() => new Map((allUsers ?? []).map((u) => [u.id, u.departmentId])), [allUsers]);
   const trackedUsers = useMemo(() => (allUsers ?? []).filter((u) => u.isAttendanceTracked), [allUsers]);
   const [query, setQuery] = useState("");
   const [userId, setUserId] = useState("");
@@ -92,11 +95,12 @@ export default function BlockedAttemptsPage() {
       const u = b.user;
       if (!inRange(istDate(b.serverTime), from, to)) return false;
       if (userId && b.userId !== userId) return false;
+      if (deptId && deptOfUser.get(b.userId) !== deptId) return false;
       if (source && b.source !== source) return false;
       if (q && !`${u.fullName} ${u.employeeCode} ${b.deviceUid} ${b.deviceModel}`.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [blockedAttempts, from, to, userId, source, query]);
+  }, [blockedAttempts, from, to, userId, deptId, deptOfUser, source, query]);
 
   const counts = useMemo(
     () =>

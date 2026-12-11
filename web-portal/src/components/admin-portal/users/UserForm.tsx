@@ -410,8 +410,8 @@ export function UserForm({
             <Field label="Department">
               <Select value={v.departmentId} onChange={(e) => set("departmentId", e.target.value)}>
                 <option value="">Select a department</option>
-                {departments.map((d) => (
-                  <option key={d.id} value={d.id}>{d.name}</option>
+                {departments.filter((d) => d.isActive !== false || d.id === v.departmentId).map((d) => (
+                  <option key={d.id} value={d.id}>{d.name}{d.isActive === false ? " (inactive)" : ""}</option>
                 ))}
               </Select>
             </Field>

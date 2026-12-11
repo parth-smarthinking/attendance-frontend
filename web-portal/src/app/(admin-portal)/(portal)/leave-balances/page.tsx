@@ -18,6 +18,7 @@ import { useCurrentAdmin } from "@/lib/admin-portal/session";
 import { cn } from "@/lib/cn";
 import { createStore } from "@/lib/local-store";
 import { useAsync } from "@/lib/use-async";
+import { useDeptScope } from "@/lib/admin-portal/dept-scope";
 
 type SortKey = "code" | "name" | "balance";
 type View = "simple" | "detailed";
@@ -27,7 +28,7 @@ const helpStore = createStore("wt.leave-balances.help", { hidden: false });
 
 async function loadBalances(year: number) {
   const [balances, filters] = await Promise.all([listLeaveBalances(year), loadLeaveFilters()]);
-  return { rows: balances.rows, leaveType: balances.leaveType, departments: filters.departments };
+  return { ...balances, departments: filters.departments };
 }
 
 /** Leave balances: days left per employee; HR can change a balance (half-day steps) with a reason. */
@@ -39,11 +40,13 @@ export default function LeaveBalancesPage() {
   const years = [thisYear, thisYear - 1];
   const [year, setYear] = useState(thisYear);
   const { data, error, loading, reload } = useAsync(() => loadBalances(year), [year]);
-  const list = useMemo(() => data?.rows ?? [], [data]);
-  const perYear = data?.leaveType?.yearlyQuota ?? 0;
+  const [typeId, setTypeId] = useState("");
+  const leaveType = data?.leaveTypes.find((t) => t.id === typeId) ?? data?.defaultLeaveType ?? null;
+  const list = useMemo(() => (data?.rows ?? []).filter((r) => r.leaveTypeId === leaveType?.id), [data, leaveType]);
+  const perYear = leaveType?.yearlyQuota ?? 0;
   const [view, setView] = useState<View>("simple");
   const [query, setQuery] = useState("");
-  const [deptId, setDeptId] = useState("");
+  const [deptId, setDeptId] = useDeptScope(); // shared with the top-bar department filter
   const [lowOnly, setLowOnly] = useState(false);
   const { sort, onSort } = useSort<SortKey>("name", "asc");
   const [page, setPage] = useState(1);
@@ -113,7 +116,7 @@ export default function LeaveBalancesPage() {
   // Export keeps the payroll names (Opening, Credited…) so the file matches other systems.
   const exportCsv = () =>
     downloadCsv(
-      `leave_balances_${year}.csv`,
+      `leave_balances_${year}${leaveType ? `_${leaveType.code}` : ""}.csv`,
       ["Emp code", "Name", "Department", ...LEDGER_KEYS.map((k) => LEDGER[k].term), "Remark"],
       rows.map((r) => [r.user.employeeCode, r.user.fullName, r.department?.name, ...LEDGER_KEYS.map((k) => r[k]), creditRemark(r)]),
     );
@@ -146,8 +149,8 @@ export default function LeaveBalancesPage() {
       <PageHeader
         title="Leave balances"
         subtitle={
-          data?.leaveType
-            ? `How many leave days every employee has left this year. Everyone gets ${fmtLeaveNum(perYear)} a year (${data.leaveType.name}).`
+          leaveType
+            ? `How many days of ${leaveType.name} every employee has left this year. Everyone gets ${fmtLeaveNum(perYear)} a year.`
             : "How many leave days every employee has left this year."
         }
         breadcrumbs={[{ label: "Leave balances" }]}
@@ -157,6 +160,13 @@ export default function LeaveBalancesPage() {
               <Button variant="ghost" onClick={() => helpStore.set({ hidden: false })}>
                 <CircleHelp size={16} /> How it works
               </Button>
+            )}
+            {data && data.leaveTypes.length > 1 && (
+              <Select value={leaveType?.id ?? ""} onChange={(e) => { setTypeId(e.target.value); setPage(1); }} className="w-48" aria-label="Leave type">
+                {data.leaveTypes.map((t) => (
+                  <option key={t.id} value={t.id}>{t.name} ({t.code})</option>
+                ))}
+              </Select>
             )}
             <Select value={year} onChange={(e) => { setYear(Number(e.target.value)); setPage(1); }} className="w-32" aria-label="Year">
               {years.map((y) => (
@@ -170,7 +180,7 @@ export default function LeaveBalancesPage() {
         }
       />
 
-      {!help.hidden && data?.leaveType && <HowBalancesWork perYear={perYear} onHide={() => helpStore.set({ hidden: true })} />}
+      {!help.hidden && leaveType && <HowBalancesWork perYear={perYear} onHide={() => helpStore.set({ hidden: true })} />}
 
       <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4">
         <KpiCard label="Employees" value={scoped.length} sub={`Tracked in ${year}`} icon={<Users size={18} />} tone="blue" />
@@ -280,7 +290,7 @@ export default function LeaveBalancesPage() {
               {!pageRows.length && (
                 <tr>
                   <Td colSpan={view === "simple" ? 5 : 4 + LEDGER_KEYS.length}>
-                    {!data.leaveType ? (
+                    {!leaveType ? (
                       <>
                         <EmptyState icon={<Layers size={28} />} title="No leave balances yet" text={`Balances appear once a leave type is set up. Add one on the Leave types page.`} />
                         {canAdjust && (

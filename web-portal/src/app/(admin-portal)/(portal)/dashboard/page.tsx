@@ -46,6 +46,7 @@ import { errorMessage } from "@/lib/api";
 import { fmtMinutes, fmtTime, fmtWeekday } from "@/lib/format";
 import { useToday } from "@/lib/today";
 import { useAsync } from "@/lib/use-async";
+import { useDeptScope } from "@/lib/admin-portal/dept-scope";
 
 type Kpi = "all" | "checkedIn" | "late" | "notYetIn" | "checkedOut" | "absent" | "off";
 
@@ -67,7 +68,7 @@ const PAGE_SIZE = 10;
 export default function DashboardPage() {
   const [kpi, setKpi] = useState<Kpi>("all");
   const [siteId, setSiteId] = useState("");
-  const [deptId, setDeptId] = useState("");
+  const [deptId, setDeptId] = useDeptScope(); // shared with the top-bar department filter
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [feedTab, setFeedTab] = useState<"in" | "ontime" | "late">("in");
@@ -162,7 +163,7 @@ export default function DashboardPage() {
         <KpiCard label="Not yet in" value={counts.notYetIn} sub="No check-in so far" icon={<UserRoundX size={18} />} tone="orange" active={kpi === "notYetIn"} onClick={() => setFilter("notYetIn")} />
         <KpiCard label="Checked out" value={counts.checkedOut} sub="Finished for today" icon={<LogOut size={18} />} tone="navy" active={kpi === "checkedOut"} onClick={() => setFilter("checkedOut")} />
         <KpiCard label="Absent" value={counts.absent} sub="Marked absent" icon={<CircleX size={18} />} tone="red" active={kpi === "absent"} onClick={() => setFilter("absent")} />
-        <KpiCard label="Week off / Holiday" value={counts.off} sub="Not expected today" icon={<CalendarDays size={18} />} tone="grey" active={kpi === "off"} onClick={() => setFilter("off")} />
+        <KpiCard label="Off today" value={counts.off} sub={c?.on_leave ? `Week off, holiday or leave · ${c.on_leave} on leave` : "Week off or holiday"} icon={<CalendarDays size={18} />} tone="grey" active={kpi === "off"} onClick={() => setFilter("off")} />
         <Link href="/blocked-attempts" className="block">
           <KpiCard label="Blocked attempts" value={blockedToday} sub="Rejected punches today" icon={<ShieldAlert size={18} />} tone="purple" />
         </Link>

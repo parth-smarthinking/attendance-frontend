@@ -36,6 +36,8 @@ export interface GeoMapProps {
   onMapClick?: (p: LatLng) => void;
   /** Points of a polygon being drawn (shown as an open dashed line) */
   draftPolygon?: LatLng[];
+  /** Called when the first point of a draft with 3+ points is clicked (closes the shape). */
+  onDraftClose?: () => void;
   onFenceClick?: (id: string) => void;
   /** Optional: called with the pin id when a pin is clicked. */
   onPinClick?: (id: string) => void;
@@ -63,6 +65,7 @@ export default function GeoMapInner({
   fitBounds = true,
   onMapClick,
   draftPolygon,
+  onDraftClose,
   onFenceClick,
   onPinClick,
   className,
@@ -76,12 +79,14 @@ export default function GeoMapInner({
   const onMapClickRef = useRef(onMapClick);
   const onFenceClickRef = useRef(onFenceClick);
   const onPinClickRef = useRef(onPinClick);
+  const onDraftCloseRef = useRef(onDraftClose);
   const startRef = useRef({ center: center ?? fences[0]?.center ?? pins[0]?.position ?? DEFAULT_CENTER, zoom });
 
   useEffect(() => {
     onMapClickRef.current = onMapClick;
     onFenceClickRef.current = onFenceClick;
     onPinClickRef.current = onPinClick;
+    onDraftCloseRef.current = onDraftClose;
   });
 
   // 1) Own the map: load Leaflet (it needs `window`), create on show, destroy on hide/unmount.
@@ -170,9 +175,26 @@ export default function GeoMapInner({
 
     if (draftPolygon?.length) {
       L.polyline(draftPolygon.map((p) => [p.lat, p.lng] as Leaflet.LatLngTuple), { color: PRIMARY, dashArray: "6 6", weight: 2, interactive: false }).addTo(group);
-      draftPolygon.forEach((p) =>
-        L.circleMarker([p.lat, p.lng], { radius: 5, color: "#fff", weight: 2, fillColor: PRIMARY, fillOpacity: 1, interactive: false }).addTo(group),
-      );
+      const canClose = draftPolygon.length >= 3 && !!onDraftCloseRef.current;
+      draftPolygon.forEach((p, i) => {
+        const closer = canClose && i === 0;
+        const m = L.circleMarker([p.lat, p.lng], {
+          radius: closer ? 8 : 5,
+          color: "#fff",
+          weight: 2,
+          fillColor: closer ? "#16a477" : PRIMARY,
+          fillOpacity: 1,
+          interactive: closer,
+          bubblingMouseEvents: !closer,
+        }).addTo(group);
+        if (closer) {
+          m.bindTooltip("Click to close the shape", { direction: "top" });
+          m.on("click", (e) => {
+            L.DomEvent.stopPropagation(e);
+            onDraftCloseRef.current?.();
+          });
+        }
+      });
     }
 
     for (const p of pins) {

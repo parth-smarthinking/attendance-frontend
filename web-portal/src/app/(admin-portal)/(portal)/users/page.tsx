@@ -31,6 +31,7 @@ import { activateUser, deactivateUser, downloadFile, listUsers, type UserRow } f
 import { useRefData } from "@/lib/admin-portal/ref-data";
 import { useAsync } from "@/lib/use-async";
 import type { Role } from "@/lib/types";
+import { useDeptScope } from "@/lib/admin-portal/dept-scope";
 
 type User = UserRow;
 
@@ -59,7 +60,7 @@ export default function UsersPage() {
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<RoleTab>("all");
   const [status, setStatus] = useState("");
-  const [deptId, setDeptId] = useState("");
+  const [deptId, setDeptId] = useDeptScope(); // shared with the top-bar department filter
   const [siteId, setSiteId] = useState("");
   const [managerId, setManagerId] = useState("");
   const [query, setQuery] = useState("");

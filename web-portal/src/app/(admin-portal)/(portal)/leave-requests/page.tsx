@@ -21,6 +21,7 @@ import {
 import { businessToday, fmtDate, fmtDateTime } from "@/lib/format";
 import type { LeaveRequestStatus } from "@/lib/types";
 import { useAsync } from "@/lib/use-async";
+import { useDeptScope } from "@/lib/admin-portal/dept-scope";
 
 async function loadLeaveRequests() {
   const [requests, filters] = await Promise.all([listLeaveRequests(), loadLeaveFilters()]);
@@ -41,7 +42,7 @@ export default function LeaveRequestsPage() {
   const list = useMemo(() => data?.requests ?? [], [data]);
   const [tab, setTab] = useState<Tab>("PENDING");
   const [query, setQuery] = useState("");
-  const [deptId, setDeptId] = useState("");
+  const [deptId, setDeptId] = useDeptScope(); // shared with the top-bar department filter
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [attachment, setAttachment] = useState("");
@@ -49,6 +50,7 @@ export default function LeaveRequestsPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [target, setTarget] = useState<{ mode: LeaveModalMode; request: LeaveRequestRow } | null>(null);
+  const [typeId, setTypeId] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
 
@@ -60,10 +62,12 @@ export default function LeaveRequestsPage() {
       setPage(1);
     };
 
+  const leaveTypes = useMemo(() => [...new Map(list.map((r) => [r.leaveType.id, r.leaveType])).values()].sort((a, b) => a.name.localeCompare(b.name)), [list]);
   const filtered = list.filter((r) => {
     const q = query.trim().toLowerCase();
     return (
       (!deptId || r.department?.id === deptId) &&
+      (!typeId || r.leaveType.id === typeId) &&
       (!attachment || (attachment === "with" ? !!r.attachment : !r.attachment)) &&
       // Leave that overlaps the chosen range.
       (!from || r.toDate >= from) &&
@@ -92,7 +96,7 @@ export default function LeaveRequestsPage() {
       return sort.dir === "asc" ? r : -r;
     });
   const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
-  const filtersActive = !!(deptId || from || to || attachment || query);
+  const filtersActive = !!(deptId || typeId || from || to || attachment || query);
 
   const kpi = {
     pending: list.filter((r) => r.status === "PENDING").length,
@@ -104,6 +108,7 @@ export default function LeaveRequestsPage() {
   const reset = () => {
     setQuery("");
     setDeptId("");
+    setTypeId("");
     setFrom("");
     setTo("");
     setAttachment("");
@@ -172,6 +177,12 @@ export default function LeaveRequestsPage() {
               <option key={d.id} value={d.id}>{d.name}</option>
             ))}
           </Select>
+          <Select value={typeId} onChange={(e) => p1(setTypeId)(e.target.value)} className="w-44" aria-label="Leave type">
+            <option value="">All leave types</option>
+            {leaveTypes.map((t) => (
+              <option key={t.id} value={t.id}>{t.name}</option>
+            ))}
+          </Select>
           <Select value={attachment} onChange={(e) => p1(setAttachment)(e.target.value)} className="w-44" aria-label="Attachment">
             <option value="">Any attachment</option>
             <option value="with">With attachment</option>
@@ -183,7 +194,7 @@ export default function LeaveRequestsPage() {
             </Button>
           )}
           <div className="ml-auto flex items-center gap-2 text-[13px] text-muted">
-            {rows.length} requests
+            {rows.length} {rows.length === 1 ? "request" : "requests"}
             <PageSizeSelect value={pageSize} onChange={(n) => { setPageSize(n); setPage(1); }} />
           </div>
         </div>
@@ -205,6 +216,7 @@ export default function LeaveRequestsPage() {
                   <Th>Emp code</Th>
                   <SortTh label="Name" sortKey="employee" sort={sort} onSort={onSort} />
                   <Th>Department</Th>
+                  <Th>Type</Th>
                   <SortTh label="From" sortKey="from" sort={sort} onSort={onSort} />
                   <Th>To</Th>
                   <SortTh label="Days" sortKey="days" sort={sort} onSort={onSort} />
@@ -227,6 +239,11 @@ export default function LeaveRequestsPage() {
                         <PersonCell name={r.user.fullName} href={`/users/${r.user.id}`} size={30} />
                       </Td>
                       <Td className="text-muted">{r.department?.name ?? "–"}</Td>
+                      <Td>
+                        <span className="whitespace-nowrap rounded-[6px] bg-primary-soft px-2 py-0.5 text-[12.5px] font-medium text-primary" title={r.leaveType.name}>
+                          {r.leaveType.name}
+                        </span>
+                      </Td>
                       <Td>{fmtDate(r.fromDate)}</Td>
                       <Td>{fmtDate(r.toDate)}</Td>
                       <Td className="font-medium">{r.days}</Td>
@@ -293,7 +310,7 @@ export default function LeaveRequestsPage() {
                 })}
                 {!pageRows.length && (
                   <tr>
-                    <Td colSpan={13}>
+                    <Td colSpan={14}>
                       <EmptyState
                         icon={<CalendarCheck2 size={28} />}
                         title={tab === "PENDING" && !filtersActive ? "No pending leave requests" : "No leave requests match"}

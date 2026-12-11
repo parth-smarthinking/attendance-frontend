@@ -77,6 +77,7 @@ function Body({
           label="Dates"
           value={r.fromDate === r.toDate ? fmtDate(r.fromDate) : `${fmtDate(r.fromDate)} – ${fmtDate(r.toDate)}`}
         />
+        <KeyValue label="Leave type" value={`${r.leaveType.name} (${r.leaveType.code})`} />
         <KeyValue label="Days" value={`${fmtDays(r.days)}${r.halfDay ? ` · ${fmtHalfDay(r.halfDay)}` : ""}`} />
         <KeyValue label="Department" value={r.department?.name ?? "–"} />
         <KeyValue label="Applied on" value={fmtDateTime(r.appliedAt)} />

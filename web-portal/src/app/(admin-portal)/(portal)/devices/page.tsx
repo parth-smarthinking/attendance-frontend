@@ -13,6 +13,7 @@ import { SortTh, nextSort, type SortDir } from "@/components/admin-portal/users/
 import { fmtDateTime, fmtPlatform } from "@/lib/format";
 import { errorNotice, LoadState, PageNotice, type Notice } from "@/components/admin-portal/PageNotice";
 import { decideDevice, downloadFile, listDevices, listUsers, type DeviceRow } from "@/lib/admin-portal/api";
+import { useDeptScope } from "@/lib/admin-portal/dept-scope";
 import { useRefData } from "@/lib/admin-portal/ref-data";
 import { useAsync } from "@/lib/use-async";
 
@@ -21,7 +22,7 @@ type Device = DeviceRow;
 /** Devices plus each user's sites, for the site filter. */
 async function loadDevices() {
   const [devices, users] = await Promise.all([listDevices(), listUsers()]);
-  return { devices, siteIdsOf: new Map(users.map((u) => [u.id, u.siteIds])) };
+  return { devices, siteIdsOf: new Map(users.map((u) => [u.id, u.siteIds])), deptOf: new Map(users.map((u) => [u.id, u.departmentId])) };
 }
 
 type Tab = "PENDING" | "APPROVED" | "ALL";
@@ -34,6 +35,7 @@ export default function DevicesPage() {
   const router = useRouter();
   const { data, error, loading, reload } = useAsync(loadDevices, []);
   const list = useMemo(() => data?.devices ?? [], [data]);
+  const [deptId] = useDeptScope(); // top-bar department filter
   const { sites } = useRefData();
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<Tab>("PENDING");
@@ -56,6 +58,7 @@ export default function DevicesPage() {
       (!platform || d.platform === platform) &&
       (!flag || (flag === "flagged" ? d.isRooted || d.isEmulator : !d.isRooted && !d.isEmulator)) &&
       (!siteId || (data?.siteIdsOf.get(u.id) ?? []).includes(siteId)) &&
+      (!deptId || data?.deptOf.get(u.id) === deptId) &&
       (!query || `${u.fullName} ${u.employeeCode} ${d.model} ${d.deviceUid}`.toLowerCase().includes(query.toLowerCase()))
     );
   });

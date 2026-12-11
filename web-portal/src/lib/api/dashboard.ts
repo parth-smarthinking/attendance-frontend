@@ -17,7 +17,11 @@ export interface DashboardCounts {
   not_yet_in: number;
   checked_out: number;
   absent: number;
-  week_off_or_holiday: number;
+  present_today: number;
+  /** Not expected today: week off, holiday or approved leave. */
+  off: number;
+  /** Part of `off`: employees on approved leave. */
+  on_leave: number;
   blocked_attempts: number;
 }
 

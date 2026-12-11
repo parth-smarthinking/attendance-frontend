@@ -212,7 +212,7 @@ export default function HolidaysPage() {
                 {view === "month" ? `${MONTHS[ym.month]} ${ym.year}` : yearFilter ? `Holidays ${yearFilter}` : "Holidays"}
               </h3>
               <p className="text-[12px] text-muted">
-                {view === "month" ? `${monthCount} holiday${monthCount === 1 ? "" : "s"} this month` : `${tableRows.length} holidays`}
+                {view === "month" ? `${monthCount} holiday${monthCount === 1 ? "" : "s"} this month` : `${tableRows.length} holiday${tableRows.length === 1 ? "" : "s"}`}
               </p>
             </div>
             <Segmented

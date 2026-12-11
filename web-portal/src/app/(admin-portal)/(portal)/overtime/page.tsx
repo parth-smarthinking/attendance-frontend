@@ -19,6 +19,7 @@ import { fmtDate, fmtMinutes } from "@/lib/format";
 import { useToday } from "@/lib/today";
 import { useAsync } from "@/lib/use-async";
 import type { OvertimeRequest, RequestStatus } from "@/lib/types";
+import { useDeptScope } from "@/lib/admin-portal/dept-scope";
 
 type StatusTab = Exclude<RequestStatus, "CANCELLED"> | "ALL";
 type SortKey = "date" | "code" | "name" | "worked" | "ot";
@@ -56,7 +57,7 @@ export default function OvertimePage() {
   const [tab, setTab] = useState<StatusTab>("PENDING");
   const [query, setQuery] = useState("");
   const [userId, setUserId] = useState("");
-  const [departmentId, setDepartmentId] = useState("");
+  const [departmentId, setDepartmentId] = useDeptScope(); // shared with the top-bar department filter
   const [shiftName, setShiftName] = useState("");
   const [showFilters, setShowFilters] = useState(true);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -324,7 +325,7 @@ export default function OvertimePage() {
             )}
             <div className="ml-auto flex items-center gap-2 text-[13px] text-muted">
               {loading && <span>Updating…</span>}
-              {rows.length} requests
+              {rows.length} {rows.length === 1 ? "request" : "requests"}
               <PageSizeSelect value={pageSize} onChange={(n) => { setPageSize(n); setPage(1); }} options={[15, 30, 50]} />
             </div>
           </div>

@@ -29,6 +29,7 @@ import { getCurrentAdmin } from "@/lib/admin-portal/session";
 import { errorMessage } from "@/lib/api";
 import { useToday } from "@/lib/today";
 import { useAsync } from "@/lib/use-async";
+import { useDeptScope } from "@/lib/admin-portal/dept-scope";
 
 const PAGE_SIZE = 20;
 
@@ -42,7 +43,11 @@ export default function ReportsPage() {
   const TODAY = useToday();
   const [type, setType] = useState<ReportType>("daily");
   const [filterEdits, setFilters] = useState<ReportFilters | null>(null);
-  const filters = useMemo(() => filterEdits ?? (TODAY ? defaultFilters(TODAY) : null), [filterEdits, TODAY]);
+  const [deptScope, setDeptScope] = useDeptScope(); // the department comes from the top-bar filter
+  const filters = useMemo(() => {
+    const base = filterEdits ?? (TODAY ? defaultFilters(TODAY) : null);
+    return base ? { ...base, deptId: deptScope } : null;
+  }, [filterEdits, TODAY, deptScope]);
   const [page, setPage] = useState(1);
   const [exports, setExports] = useState<ExportEntry[]>([]);
   const [notice, setNotice] = useState<Notice>(null);
@@ -110,6 +115,7 @@ export default function ReportsPage() {
   };
   const patchFilters = (patch: Partial<ReportFilters>) => {
     if (!filters) return;
+    if (patch.deptId !== undefined) setDeptScope(patch.deptId);
     setFilters({ ...filters, ...patch });
     setPage(1);
   };
@@ -148,7 +154,7 @@ export default function ReportsPage() {
     if (!TODAY) return;
     selectReport(t);
     setFilters(defaultFilters(TODAY));
-    void runExport(t, defaultFilters(TODAY), "XLSX");
+    void runExport(t, { ...defaultFilters(TODAY), deptId: deptScope }, "XLSX");
   };
 
   const downloadEntry = (e: ExportEntry) => {
@@ -220,7 +226,7 @@ export default function ReportsPage() {
           icon={<def.icon size={18} />}
           actions={
             <>
-              <Button variant="ghost" size="sm" onClick={() => { setFilters(null); setPage(1); }}>
+              <Button variant="ghost" size="sm" onClick={() => { setFilters(null); setDeptScope(""); setPage(1); }}>
                 <RotateCcw size={14} /> Reset filters
               </Button>
               <Button variant="secondary" onClick={() => filters && runExport(type, filters, "PDF")} disabled={!result?.total || busy}>

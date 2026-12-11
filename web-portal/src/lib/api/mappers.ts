@@ -51,7 +51,7 @@ import type { CreateUserRequest, UserDto } from "./users";
 
 /* ====================== API → UI ====================== */
 
-export const fromDepartment = (d: DepartmentDto): Department => ({ id: d.id, name: d.name, code: d.code });
+export const fromDepartment = (d: DepartmentDto): Department => ({ id: d.id, name: d.name, code: d.code, isActive: d.is_active !== false });
 
 export const fromSite = (s: SiteDto): Site => ({
   id: s.id,
@@ -254,6 +254,7 @@ export const fromLeaveRequest = (r: LeaveRequestDto): LeaveRequest => ({
   fromDate: r.from_date,
   toDate: r.to_date,
   days: Number(r.days),
+  leaveType: { id: r.leave_type.id, code: r.leave_type.code, name: r.leave_type.name },
   halfDay: r.is_half_day ? r.half_day_part : null,
   reason: r.reason,
   attachment: r.attachment_key ? { key: r.attachment_key, fileName: `Attachment.${r.attachment_key.split(".").pop() ?? "jpg"}` } : null,

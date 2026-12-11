@@ -1,5 +1,6 @@
 import {
   BellRing,
+  Building,
   Building2,
   CalendarCheck2,
   CalendarDays,
@@ -49,6 +50,7 @@ export const NAV: { section: string; items: NavItem[] }[] = [
       { href: "/users", label: "Users", icon: Users, roles: ["SUPER_ADMIN", "ADMIN", "MANAGER"] },
       { href: "/devices", label: "Devices", icon: Smartphone, roles: ["SUPER_ADMIN", "ADMIN"] },
       { href: "/sites", label: "Sites", icon: MapPin, roles: ["SUPER_ADMIN", "ADMIN"] },
+      { href: "/departments", label: "Departments", icon: Building, roles: ["SUPER_ADMIN", "ADMIN"] },
       { href: "/shifts", label: "Shifts", icon: Clock3, roles: ["SUPER_ADMIN", "ADMIN"] },
       { href: "/holidays", label: "Holidays", icon: CalendarDays, roles: ["SUPER_ADMIN", "ADMIN"] },
     ],

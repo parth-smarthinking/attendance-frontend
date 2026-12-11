@@ -34,6 +34,7 @@ import { errorMessage } from "@/lib/api";
 import { useToday } from "@/lib/today";
 import { useAsync } from "@/lib/use-async";
 import type { AttendanceStatus } from "@/lib/types";
+import { useDeptScope } from "@/lib/admin-portal/dept-scope";
 
 type AttendanceDay = DayRow;
 
@@ -103,7 +104,7 @@ export default function AttendanceListPage() {
   const [exportError, setExportError] = useState("");
   const [query, setQuery] = useState("");
   const [userId, setUserId] = useState("");
-  const [deptId, setDeptId] = useState("");
+  const [deptId, setDeptId] = useDeptScope(); // shared with the top-bar department filter
   const [siteId, setSiteId] = useState("");
   const [statuses, setStatuses] = useState<AttendanceStatus[]>([]);
   const [lateOnly, setLateOnly] = useState(false);

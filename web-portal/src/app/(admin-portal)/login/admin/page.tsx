@@ -13,7 +13,7 @@ import { useHydrated } from "@/lib/local-store";
 
 /** Only same-site paths, so ?next= can't send people to another website. */
 function safeNext(next: string | null) {
-  return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/login") ? next : "/dashboard";
+  return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") && !next.startsWith("/login") ? next : "/dashboard";
 }
 
 /**

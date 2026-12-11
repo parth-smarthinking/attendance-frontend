@@ -28,6 +28,7 @@ import { useRefData } from "@/lib/admin-portal/ref-data";
 import { cn } from "@/lib/cn";
 import { useAsync } from "@/lib/use-async";
 import type { LivePosition, Site } from "@/lib/types";
+import { useDeptScope } from "@/lib/admin-portal/dept-scope";
 
 type View = "ALL" | "INSIDE" | "OUTSIDE" | "STALE";
 
@@ -46,7 +47,7 @@ export default function LiveMapPage() {
 
   const [query, setQuery] = useState("");
   const [siteId, setSiteId] = useState("");
-  const [departmentId, setDepartmentId] = useState("");
+  const [departmentId, setDepartmentId] = useDeptScope(); // shared with the top-bar department filter
   const [view, setView] = useState<View>("ALL");
   // undefined = follow ?user= from the URL (e.g. "Open in live map" from Alerts)
   const [selectedState, setSelectedState] = useState<string | null | undefined>(undefined);

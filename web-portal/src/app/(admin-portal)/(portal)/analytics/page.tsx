@@ -12,6 +12,7 @@ import { useRefData } from "@/lib/admin-portal/ref-data";
 import { useCurrentAdmin } from "@/lib/admin-portal/session";
 import { useToday } from "@/lib/today";
 import { useAsync } from "@/lib/use-async";
+import { useDeptScope } from "@/lib/admin-portal/dept-scope";
 
 const fmtPctOrDash = (v: number | null) => (v === null ? "–" : `${v.toFixed(1)}%`);
 
@@ -26,7 +27,7 @@ export default function AnalyticsPage() {
   const defaultFrom = defaultTo ? addMonths(defaultTo, -11) : "";
   const [fromState, setFrom] = useState<string | null>(null);
   const [toState, setTo] = useState<string | null>(null);
-  const [departmentId, setDepartmentId] = useState("");
+  const [departmentId, setDepartmentId] = useDeptScope(); // shared with the top-bar department filter
   const [siteId, setSiteId] = useState("");
   const from = fromState ?? defaultFrom;
   const to = toState ?? defaultTo;

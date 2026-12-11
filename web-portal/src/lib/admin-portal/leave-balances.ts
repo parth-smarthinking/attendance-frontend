@@ -4,8 +4,8 @@
  * Leave balances (BRD 9.3 /leave-balances): per employee, Opening / Credited / Used / Adjusted /
  * Balance, and HR adjustments with a reason.
  *
- * The backend keeps a balance per leave type; this screen shows one kind of leave. It uses the type
- * coded "L" when there is one, otherwise the first type in the year's balances. The yearly quota
+ * The backend keeps a balance per leave type; the screen shows one type at a time with a picker.
+ * It opens on the type coded "L" when there is one, otherwise the first by code. The yearly quota
  * is credited in full at the start of the year, and adjustments are whole or half days.
  */
 
@@ -41,18 +41,20 @@ const toRow = (b: LeaveBalanceDto): LeaveBalanceRow => ({
 export const currentLeaveYear = () => Number(businessToday().slice(0, 4));
 
 /**
- * Every visible employee's balance for the year, for one leave type. The server creates missing
- * balances for active, tracked employees on this call.
+ * Every visible employee's balance for the year, for every leave type, plus the types found (sorted
+ * by code) and the one to open on. The server creates missing balances for active, tracked
+ * employees on this call.
  */
-export async function listLeaveBalances(year: number): Promise<{ rows: LeaveBalanceRow[]; leaveType: ShownLeaveType | null }> {
+export async function listLeaveBalances(year: number): Promise<{ rows: LeaveBalanceRow[]; leaveTypes: ShownLeaveType[]; defaultLeaveType: ShownLeaveType | null }> {
   const all = await api.all<LeaveBalanceDto>("/leave-balances", { year });
-  const types = new Map(all.map((b) => [b.leave_type.id, b.leave_type]));
-  const pick = [...types.values()].find((t) => t.code.toUpperCase() === "L") ?? [...types.values()].sort((a, b) => a.code.localeCompare(b.code))[0];
-  if (!pick) return { rows: [], leaveType: null };
-  return {
-    rows: all.filter((b) => b.leave_type.id === pick.id).map(toRow),
-    leaveType: { id: pick.id, code: pick.code, name: pick.name, yearlyQuota: Number(pick.yearly_quota) },
-  };
+  const byId = new Map<string, ShownLeaveType>();
+  for (const b of all) {
+    const t = b.leave_type;
+    if (!byId.has(t.id)) byId.set(t.id, { id: t.id, code: t.code, name: t.name, yearlyQuota: Number(t.yearly_quota) });
+  }
+  const leaveTypes = [...byId.values()].sort((a, b) => a.code.localeCompare(b.code));
+  const defaultLeaveType = leaveTypes.find((t) => t.code.toUpperCase() === "L") ?? leaveTypes[0] ?? null;
+  return { rows: all.map(toRow), leaveTypes, defaultLeaveType };
 }
 
 /**

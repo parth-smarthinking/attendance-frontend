@@ -52,6 +52,8 @@ export function SiteForm({ site, justCreated = false }: { site?: Site; justCreat
 
   const [errors, setErrors] = useState<Errors>({});
   const [saved, setSaved] = useState(justCreated);
+  // Opened right after creating the site: say "created" until it is saved again.
+  const [wasCreated, setWasCreated] = useState(justCreated);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
 
@@ -181,6 +183,7 @@ export function SiteForm({ site, justCreated = false }: { site?: Site; justCreat
       });
       if (site) {
         await updateSite(site.id, body);
+        setWasCreated(false);
         setSaved(true);
       } else {
         const created = await createSite(body);
@@ -254,6 +257,10 @@ export function SiteForm({ site, justCreated = false }: { site?: Site; justCreat
             fitBounds={false}
             onMapClick={onMapClick}
             draftPolygon={fenceType === "POLYGON" && !closed ? points : undefined}
+            onDraftClose={() => {
+              setClosed(true);
+              setErrors((e) => ({ ...e, polygon: undefined }));
+            }}
           />
         </div>
       </Card>
@@ -270,7 +277,7 @@ export function SiteForm({ site, justCreated = false }: { site?: Site; justCreat
             <div className="flex items-start gap-2 rounded-[var(--radius-control)] border border-success/30 bg-success-soft px-3 py-2.5 text-[13px] text-[#0f7a58]">
               <CircleCheck size={16} className="mt-0.5 shrink-0" />
               <span>
-                Site <b>{name.trim()}</b> {isEdit ? "updated" : "created"} successfully.
+                Site <b>{name.trim()}</b> {isEdit && !wasCreated ? "updated" : "created"} successfully.
               </span>
             </div>
           )}
@@ -417,7 +424,7 @@ export function SiteForm({ site, justCreated = false }: { site?: Site; justCreat
               {errors.polygon ? (
                 <p className="mt-1.5 text-[12px] text-danger">{errors.polygon}</p>
               ) : (
-                <p className="mt-1.5 text-[12px] text-muted">Click the map to add 3–50 points, then close the polygon.</p>
+                <p className="mt-1.5 text-[12px] text-muted">Click the map to add 3–50 points, then click the first (green) point or “Close polygon” to finish.</p>
               )}
             </div>
           )}
