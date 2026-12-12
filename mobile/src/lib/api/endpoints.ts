@@ -27,6 +27,8 @@ import type {
   TravelRequest,
   NewTravelDestination,
   TravelSite,
+  IssueCategory,
+  IssueReport,
 } from '@/types/api';
 
 import { api } from './client';
@@ -142,6 +144,9 @@ export const createRegularization = (body: {
 
 export const getTravelRequests = () => page<TravelRequest>(api.get('/me/travel-requests', { params: { limit: 100 } }));
 /** Today's approved trip, or null. */
+export const getMyIssues = () => page<IssueReport>(api.get('/me/issues', { params: { limit: 50 } }));
+export const createIssue = (body: { category: IssueCategory; description: string; platform?: string; device_model?: string; os_version?: string; app_version?: string }) =>
+  data<IssueReport>(api.post('/me/issues', body));
 export const getTravelSites = () => data<TravelSite[]>(api.get('/me/travel/sites'));
 export const getTravelToday = () => data<TravelRequest | null>(api.get('/me/travel/today'));
 export const createTravelRequest = (body: { start_date: string; end_date: string; purpose: string; destinations: NewTravelDestination[] }) =>

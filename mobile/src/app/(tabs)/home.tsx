@@ -1,7 +1,7 @@
 import { useNetworkState } from 'expo-network';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { CalendarCheck2, CalendarClock, Camera, ChevronRight, CloudOff, Coffee, LogIn, LogOut, MapPin, PartyPopper, Plane, Timer, TriangleAlert, X } from 'lucide-react-native';
+import { CalendarCheck2, CalendarClock, Camera, ChevronRight, CloudOff, Coffee, LifeBuoy, LogIn, LogOut, MapPin, PartyPopper, Plane, Timer, TriangleAlert, X } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
 
@@ -465,6 +465,13 @@ export default function HomeScreen() {
           ))
         )}
       </Card>
+
+      <Pressable onPress={() => router.push('/issue/report')} style={styles.report} accessibilityRole="button">
+        <LifeBuoy size={16} color={colors.muted} />
+        <Txt size={13} weight="medium" color={colors.muted}>
+          Something not working? Report an issue
+        </Txt>
+      </Pressable>
     </Screen>
   );
 }
@@ -472,6 +479,7 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   trip: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.purpleSoft, borderRadius: radius.lg, padding: 14, marginBottom: 12 },
   tripPending: { backgroundColor: colors.warningSoft },
+  report: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, marginTop: 4 },
   travelAsk: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, padding: 14, marginBottom: 12 },
   sync: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#E3E9F3', borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 11, marginBottom: 12 },
   failed: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: colors.dangerSoft, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 11, marginBottom: 12 },

@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Bell, ChevronRight, Plane } from "lucide-react";
+import { Bell, ChevronRight, LifeBuoy, Plane } from "lucide-react";
 
 import { ALERT_TYPE_LABEL, SEVERITY_META } from "@/components/shared/ui/status";
 import { openAlertsSummary } from "@/lib/admin-portal/api";
 import { adminSessionStore } from "@/lib/admin-portal/session";
+import { ISSUE_CATEGORY_LABEL, openIssuesSummary } from "@/lib/admin-portal/issues";
 import { pendingTravelSummary } from "@/lib/admin-portal/travel";
 import { useAlertsVersion } from "@/lib/alerts-store";
 import { fmtDate, fmtDateTime } from "@/lib/format";
@@ -25,6 +26,10 @@ export function AlertsBell() {
   );
   const travel = useAsync(
     () => (signedIn ? pendingTravelSummary(3).catch(() => ({ total: 0, latest: [] })) : Promise.resolve({ total: 0, latest: [] })),
+    [signedIn, version, tick],
+  ).data;
+  const issues = useAsync(
+    () => (signedIn ? openIssuesSummary(3).catch(() => ({ total: 0, latest: [] })) : Promise.resolve({ total: 0, latest: [] })),
     [signedIn, version, tick],
   ).data;
   const [open, setOpen] = useState(false);
@@ -60,7 +65,9 @@ export function AlertsBell() {
   const alertCount = data?.total ?? 0;
   const trips = travel?.latest ?? [];
   const tripCount = travel?.total ?? 0;
-  const count = alertCount + tripCount;
+  const reports = issues?.latest ?? [];
+  const issueCount = issues?.total ?? 0;
+  const count = alertCount + tripCount + issueCount;
 
   return (
     <div ref={ref} className="relative">
@@ -97,6 +104,27 @@ export function AlertsBell() {
                         <span className="block truncate text-[12.5px] text-muted">
                           {t.destinations.map((d) => d.name).join(", ")} · {t.startDate === t.endDate ? fmtDate(t.startDate) : `${fmtDate(t.startDate)} – ${fmtDate(t.endDate)}`}
                         </span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {issueCount > 0 && (
+            <div className="border-b border-line bg-amber-50/60">
+              <div className="flex items-center justify-between px-4 pt-3">
+                <p className="text-[14px] font-semibold text-ink">Reported issues</p>
+                <span className="text-[12.5px] text-muted">{issueCount} open</span>
+              </div>
+              <ul>
+                {reports.map((r) => (
+                  <li key={r.id}>
+                    <Link href="/issues" onClick={() => setOpen(false)} className="flex gap-3 px-4 py-2.5 hover:bg-porcelain">
+                      <LifeBuoy size={15} className="mt-0.5 shrink-0 text-amber-600" aria-hidden />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-semibold text-ink">{r.user.fullName} · {ISSUE_CATEGORY_LABEL[r.category]}</span>
+                        <span className="block truncate text-[12.5px] text-muted">{r.description}</span>
                       </span>
                     </Link>
                   </li>

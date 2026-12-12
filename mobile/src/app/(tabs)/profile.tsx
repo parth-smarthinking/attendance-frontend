@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import * as LocalAuthentication from 'expo-local-authentication';
-import { Briefcase, Building2, CalendarDays, Clock3, Fingerprint, LogOut, Mail, MapPin, Phone, ShieldCheck, Smartphone, UserRound } from 'lucide-react-native';
+import { router } from 'expo-router';
+import { Briefcase, Building2, CalendarDays, ChevronRight, Clock3, Fingerprint, LifeBuoy, LogOut, Mail, MapPin, Phone, ShieldCheck, Smartphone, UserRound } from 'lucide-react-native';
 import { type ReactNode, useState } from 'react';
 import { ActivityIndicator, Alert, RefreshControl, StyleSheet, Switch, View } from 'react-native';
 
@@ -140,6 +141,10 @@ export default function ProfileScreen() {
       </Section>
 
       <BiometricCard />
+
+      <Section title="Help" icon={<LifeBuoy size={18} color={colors.primary} />}>
+        <Row icon={<LifeBuoy size={17} color={colors.subtle} />} label="Report an issue" value={<ChevronRight size={17} color={colors.subtle} />} onPress={() => router.push('/issue/report')} last />
+      </Section>
 
       <Button title="Log out" variant="secondary" size="lg" icon={<LogOut size={18} color={colors.danger} />} onPress={confirmSignOut} style={{ marginTop: 16 }} />
       <Txt size={11.5} color={colors.subtle} style={{ textAlign: 'center', marginTop: 10 }}>

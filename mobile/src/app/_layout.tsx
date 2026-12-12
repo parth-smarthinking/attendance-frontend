@@ -37,6 +37,7 @@ export default function RootLayout() {
           <Stack.Screen name="leave/apply" options={{ presentation: 'modal' }} />
           <Stack.Screen name="regularization/new" options={{ presentation: 'modal' }} />
           <Stack.Screen name="travel/new" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="issue/report" options={{ presentation: 'modal' }} />
           <Stack.Screen name="blocked" options={{ gestureEnabled: false }} />
         </Stack>
         <LocationLock />
