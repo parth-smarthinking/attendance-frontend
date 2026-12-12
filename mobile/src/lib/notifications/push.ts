@@ -36,7 +36,13 @@ async function sendToken(token: string) {
  * Needs a development build (remote push is not available in Expo Go). Errors are swallowed: push is optional.
  */
 async function register(): Promise<void> {
-  if (Platform.OS !== 'android' || !Device.isDevice) return;
+  const token = await deviceToken();
+  if (token) await sendToken(token);
+}
+
+/** This phone's FCM token after asking for permission, or null (iOS, simulator, permission refused). */
+async function deviceToken(timeoutMs?: number): Promise<string | null> {
+  if (Platform.OS !== 'android' || !Device.isDevice) return null;
   // Android 13+: the permission prompt only appears once a channel exists.
   await Notifications.setNotificationChannelAsync(DEFAULT_CHANNEL_ID, {
     name: 'Attendance',
@@ -45,9 +51,28 @@ async function register(): Promise<void> {
   });
   let { status } = await Notifications.getPermissionsAsync();
   if (status !== 'granted') status = (await Notifications.requestPermissionsAsync()).status;
-  if (status !== 'granted') return;
-  const token = await Notifications.getDevicePushTokenAsync();
-  if (typeof token.data === 'string') await sendToken(token.data);
+  if (status !== 'granted') return null;
+  const fetching = Notifications.getDevicePushTokenAsync().then((t) => (typeof t.data === 'string' ? t.data : null));
+  if (!timeoutMs) return fetching;
+  return Promise.race([fetching, new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs))]);
+}
+
+/**
+ * Sent with the OTP request. Test backends (no SMS service) push the sign-in code to this phone; a real backend
+ * ignores it. Never fails and never holds up the request for long.
+ */
+export async function signInPushToken(): Promise<string | null> {
+  try {
+    return await deviceToken(4000);
+  } catch {
+    return null;
+  }
+}
+
+/** The code from a sign-in push (test backends only), or null for any other notification. */
+export function signInCodeOf(notification: Notifications.Notification): string | null {
+  const data = notification.request.content.data as { type?: unknown; otp?: unknown } | undefined;
+  return data?.type === 'SIGN_IN_OTP' && typeof data.otp === 'string' && /^\d{6}$/.test(data.otp) ? data.otp : null;
 }
 
 /** Mount once inside the signed-in part of the app. */

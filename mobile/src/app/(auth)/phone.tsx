@@ -8,6 +8,7 @@ import { Button, ErrorText, Txt } from '@/components/ui';
 import { colors, fonts } from '@/constants/theme';
 import { useFormError } from '@/hooks/use-form-error';
 import { sendOtp } from '@/lib/api/endpoints';
+import { signInPushToken } from '@/lib/notifications/push';
 import { errorMessage } from '@/lib/api/errors';
 
 /** M2: Login with mobile number (+91), then Send OTP. */
@@ -23,7 +24,7 @@ export default function PhoneScreen() {
     setError(null);
     setBusy(true);
     try {
-      const res = await sendOtp(digits);
+      const res = await sendOtp(digits, await signInPushToken());
       router.push({ pathname: '/otp', params: { phone: digits, resend: String(res.resend_after) } });
     } catch (e) {
       setError(errorMessage(e));

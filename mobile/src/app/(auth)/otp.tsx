@@ -1,3 +1,4 @@
+import * as Notifications from 'expo-notifications';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, MessageSquareText } from 'lucide-react-native';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
@@ -11,6 +12,7 @@ import { ApiError, errorMessage, toApiError } from '@/lib/api/errors';
 import { keys } from '@/lib/api/queries';
 import { queryClient } from '@/lib/api/query-client';
 import { nextRoute } from '@/lib/auth/next-route';
+import { signInCodeOf, signInPushToken } from '@/lib/notifications/push';
 import { useAuthStore } from '@/stores/auth-store';
 
 const RESEND_S = 60;
@@ -29,6 +31,26 @@ export default function OtpScreen() {
   useEffect(() => {
     const id = setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
     return () => clearInterval(id);
+  }, []);
+
+  // Test backends push the code to this phone: fill it in and sign in, as if it was typed.
+  const latestVerify = useRef<(value: string) => Promise<void>>(async () => undefined);
+  useEffect(() => {
+    latestVerify.current = verify;
+  });
+  useEffect(() => {
+    const use = (n: Notifications.Notification) => {
+      const otp = signInCodeOf(n);
+      if (!otp) return;
+      setCode(otp);
+      void latestVerify.current(otp);
+    };
+    const received = Notifications.addNotificationReceivedListener(use);
+    const tapped = Notifications.addNotificationResponseReceivedListener((r) => use(r.notification));
+    return () => {
+      received.remove();
+      tapped.remove();
+    };
   }, []);
 
   async function verify(value = code) {
@@ -65,7 +87,7 @@ export default function OtpScreen() {
 
   async function resendCode() {
     try {
-      const res = await sendOtp(phone);
+      const res = await sendOtp(phone, await signInPushToken());
       setLeft(res.resend_after);
       setLocked(false);
       setError(null);
