@@ -13,10 +13,9 @@ import { useNow } from '@/hooks/use-now';
 import { usePullRefresh } from '@/hooks/use-pull-refresh';
 import { sendClientEvent } from '@/lib/api/endpoints';
 import { errorMessage } from '@/lib/api/errors';
-import { useMonth, useToday } from '@/lib/api/queries';
+import { useMonth, useToday, useTravelRequests } from '@/lib/api/queries';
 import { useOfflineQueue } from '@/lib/attendance/offline-queue';
 import { fmtDate, fmtHm, fmtLongDate, fmtMinutes, fmtTime, fmtWeekday, greeting, todayYmd } from '@/lib/format';
-import { usePingTracking } from '@/lib/location/ping-task';
 import { usePresence } from '@/lib/location/presence';
 import { useAuthStore } from '@/stores/auth-store';
 
@@ -26,7 +25,12 @@ export default function HomeScreen() {
   const today = todayQ.data;
   const date = today?.date ?? todayYmd();
   const monthQ = useMonth(date.slice(0, 7));
-  const pull = usePullRefresh(() => Promise.all([todayQ.refetch(), monthQ.refetch()]));
+  const travelQ = useTravelRequests();
+  const pull = usePullRefresh(() => Promise.all([todayQ.refetch(), monthQ.refetch(), travelQ.refetch()]));
+  // The next trip still waiting for the admin, or approved for a later day.
+  const nextTrip = (travelQ.data ?? [])
+    .filter((t) => t.end_date >= date && (t.status === 'PENDING' || (t.status === 'APPROVED' && t.start_date > date)))
+    .sort((a, b) => a.start_date.localeCompare(b.start_date))[0];
   const name = useAuthStore((s) => s.user?.full_name ?? '');
   const queued = useOfflineQueue((s) => s.items);
   const syncing = useOfflineQueue((s) => s.syncing);
@@ -34,7 +38,6 @@ export default function HomeScreen() {
   const net = useNetworkState();
   const offline = net.isConnected === false || net.isInternetReachable === false;
   const { presence, retry } = usePresence(today);
-  usePingTracking(today);
   const now = useNow(15_000);
   const [hint, setHint] = useState<string | null>(null);
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
@@ -42,16 +45,24 @@ export default function HomeScreen() {
 
   // Punches queued offline today count until the server has them (OFF-01).
   const qIn = queued.find((p) => p.punch_type === 'CHECK_IN' && p.location_time.slice(0, 10) <= date);
-  const qOut = queued.find((p) => p.punch_type === 'CHECK_OUT');
+  // The newest queued punch decides the state until the server has it. Several sessions a day are allowed:
+  // after a check-out the employee may check in again while today's check-in window is open.
+  const lastQ = queued[queued.length - 1];
+  const checkedIn = lastQ ? lastQ.punch_type === 'CHECK_IN' : today?.state === 'CHECKED_IN';
+  const checkedOut = !checkedIn && (today?.state === 'CHECKED_OUT' || lastQ?.punch_type === 'CHECK_OUT');
+  const canCheckInAgain = checkedOut && (lastQ?.punch_type === 'CHECK_OUT' || !!today?.can_check_in_again);
+  const done = checkedOut && !canCheckInAgain;
   const checkInAt = today?.check_in_at ?? qIn?.location_time ?? null;
-  const checkOutAt = today?.check_out_at ?? qOut?.location_time ?? null;
-  const done = today?.state === 'CHECKED_OUT' || !!qOut;
-  const checkedIn = !done && (today?.state === 'CHECKED_IN' || !!qIn);
+  const checkOutAt = checkedIn ? null : ((lastQ?.punch_type === 'CHECK_OUT' ? lastQ.location_time : today?.check_out_at) ?? null);
+  // the current session's check-in (several sessions a day)
+  const sessionInAt = (lastQ?.punch_type === 'CHECK_IN' ? lastQ.location_time : today?.sessions?.at(-1)?.check_in_at) ?? checkInAt;
+  const sessions = today?.sessions?.length ?? 0;
   const onBreak = checkedIn && !!today?.on_break;
   const onLeave = today?.state === 'ON_LEAVE';
   const lateMinutes = today?.late_minutes ?? 0;
   const breakMin = today?.break_minutes ?? 0;
-  const worked = checkedIn && checkInAt ? Math.max(today?.worked_minutes ?? 0, Math.round((now - +new Date(checkInAt)) / 60_000) - breakMin) : (today?.worked_minutes ?? 0);
+  const awayMin = today?.away_minutes ?? 0;
+  const worked = checkedIn && checkInAt ? Math.max(today?.worked_minutes ?? 0, Math.round((now - +new Date(checkInAt)) / 60_000) - breakMin - awayMin) : (today?.worked_minutes ?? 0);
   const canPunch = presence.kind === 'inside';
   const shift = today?.shift;
   const month = monthQ.data;
@@ -157,6 +168,48 @@ export default function HomeScreen() {
           )}
         </Pressable>
       )}
+
+      {today?.travel && (
+        <Pressable onPress={() => router.navigate('/requests')} style={styles.trip}>
+          <Plane size={18} color={colors.purple} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Txt size={13} weight="semibold" color={colors.purple}>
+              On travel to {today.travel.places.map((p) => p.name).join(', ')}
+            </Txt>
+            <Txt size={12.5} color={colors.ink} numberOfLines={2}>
+              Approved{today.travel.start_date !== today.travel.end_date ? ` until ${fmtDate(today.travel.end_date)}` : ' for today'}. You can check in there.
+            </Txt>
+          </View>
+          <ChevronRight size={16} color={colors.purple} />
+        </Pressable>
+      )}
+
+      {nextTrip && (
+        <Pressable onPress={() => router.navigate('/requests')} style={[styles.trip, nextTrip.status === 'PENDING' && styles.tripPending]}>
+          <Plane size={18} color={nextTrip.status === 'PENDING' ? colors.warningInk : colors.purple} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Txt size={13} weight="semibold" color={nextTrip.status === 'PENDING' ? colors.warningInk : colors.purple}>
+              {nextTrip.status === 'PENDING' ? 'Travel request waiting for your admin' : 'Travel approved'}
+            </Txt>
+            <Txt size={12.5} color={colors.ink} numberOfLines={2}>
+              {nextTrip.destinations.map((d) => d.name).join(', ')} · {nextTrip.start_date === date ? 'today' : fmtLongDate(nextTrip.start_date)}
+            </Txt>
+          </View>
+          <ChevronRight size={16} color={colors.muted} />
+        </Pressable>
+      )}
+
+      {!today?.travel && !nextTrip && (
+        <Pressable onPress={() => router.push('/travel/new')} style={styles.travelAsk} accessibilityRole="button">
+          <Plane size={18} color={colors.primary} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Txt size={13.5} weight="semibold">Request travel</Txt>
+            <Txt size={12.5} color={colors.muted}>Sent to another site? Ask your admin here.</Txt>
+          </View>
+          <ChevronRight size={16} color={colors.muted} />
+        </Pressable>
+      )}
+
 
       {lastFailed.length > 0 && (
         <View style={styles.failed}>
@@ -294,7 +347,11 @@ export default function HomeScreen() {
                       </LinearGradient>
                     </Pressable>
                     <Txt size={15} weight="semibold" style={{ marginTop: 18, textAlign: 'center' }}>
-                      {checkedIn ? `Checked in at ${fmtTime(checkInAt)}` : "You haven't checked in yet"}
+                      {checkedIn
+                        ? `Checked in at ${fmtTime(sessionInAt)}${sessions > 1 ? ` · session ${sessions}` : ''}`
+                        : canCheckInAgain
+                          ? `Checked out at ${fmtTime(checkOutAt)} · ${fmtMinutes(worked)} worked`
+                          : "You haven't checked in yet"}
                     </Txt>
                     <Txt size={13} color={hint ? colors.danger : colors.muted} style={{ marginTop: 4, textAlign: 'center', maxWidth: 300 }}>
                       {hint ?? (canPunch ? `Tap the button to take your selfie and ${checkedIn ? 'check out' : 'check in'}.` : 'The button turns on when you are inside your site.')}
@@ -337,7 +394,7 @@ export default function HomeScreen() {
           <KpiCard
             label="Check out"
             value={fmtTime(checkOutAt)}
-            sub={checkedIn ? 'Still checked in' : done ? 'Finished for today' : '–'}
+            sub={checkedIn ? 'Still checked in' : done ? 'Finished for today' : canCheckInAgain ? 'You can check in again' : '–'}
             icon={(c) => <LogOut size={17} color={c} />}
             tone={done ? 'navy' : 'grey'}
           />
@@ -413,6 +470,9 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  trip: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.purpleSoft, borderRadius: radius.lg, padding: 14, marginBottom: 12 },
+  tripPending: { backgroundColor: colors.warningSoft },
+  travelAsk: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, padding: 14, marginBottom: 12 },
   sync: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#E3E9F3', borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 11, marginBottom: 12 },
   failed: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: colors.dangerSoft, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 11, marginBottom: 12 },
   shift: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 12 },

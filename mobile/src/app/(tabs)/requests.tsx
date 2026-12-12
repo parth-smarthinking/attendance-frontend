@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { CalendarPlus, ChevronRight, ClipboardPen, FileClock, Paperclip, Plane } from 'lucide-react-native';
+import { CalendarPlus, ChevronRight, ClipboardPen, FileClock, MapPin, Paperclip, Plane, PlaneTakeoff } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
@@ -8,12 +8,12 @@ import { AppHeader } from '@/components/app/AppHeader';
 import { BottomSheet, Button, Card, CardHeader, EmptyState, ErrorText, PageTitle, RequestBadge, Row, Screen, Segmented, Txt } from '@/components/ui';
 import { regTypeLabels } from '@/constants/labels';
 import { colors, radius, shadow } from '@/constants/theme';
-import { cancelLeave, getSignedUrl } from '@/lib/api/endpoints';
+import { cancelLeave, cancelTravelRequest, getSignedUrl } from '@/lib/api/endpoints';
 import { errorMessage } from '@/lib/api/errors';
-import { keys, useLeaveBalances, useLeaveRequests, useRegularizations } from '@/lib/api/queries';
+import { keys, useLeaveBalances, useLeaveRequests, useRegularizations, useTravelRequests } from '@/lib/api/queries';
 import { usePullRefresh } from '@/hooks/use-pull-refresh';
 import { fmtDate, fmtLongDate, fmtTime, todayYmd, toYmd } from '@/lib/format';
-import type { LeaveRequest, Regularization } from '@/types/api';
+import type { LeaveRequest, Regularization, TravelRequest } from '@/types/api';
 
 const range = (r: LeaveRequest) => (r.from_date === r.to_date ? fmtDate(r.from_date) : `${fmtDate(r.from_date)} – ${fmtDate(r.to_date)}`);
 const daysLabel = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
@@ -21,12 +21,13 @@ const half = (r: LeaveRequest) => (r.half_day_part === 'FIRST_HALF' ? 'first' : 
 
 /** Phase 2: Leave home (balances + list) and Regularization list, with Apply / New buttons. */
 export default function RequestsScreen() {
-  const [tab, setTab] = useState<'leave' | 'corrections'>('leave');
+  const [tab, setTab] = useState<'leave' | 'corrections' | 'travel'>('leave');
   const year = new Date().getFullYear();
   const balances = useLeaveBalances(year);
   const requests = useLeaveRequests();
   const regs = useRegularizations();
-  const pull = usePullRefresh(() => Promise.all([balances.refetch(), requests.refetch(), regs.refetch()]));
+  const travel = useTravelRequests();
+  const pull = usePullRefresh(() => Promise.all([balances.refetch(), requests.refetch(), regs.refetch(), travel.refetch()]));
   return (
     <Screen
       header={<AppHeader />}
@@ -38,17 +39,18 @@ export default function RequestsScreen() {
         />
       }
     >
-      <PageTitle title="Requests" subtitle="Apply for leave, or ask to correct a day's attendance." />
+      <PageTitle title="Requests" subtitle="Apply for leave, correct a day's attendance, or ask to travel." />
       <Segmented
         value={tab}
         onChange={setTab}
         options={[
           { value: 'leave', label: 'Leave' },
           { value: 'corrections', label: 'Corrections' },
+          { value: 'travel', label: 'Travel' },
         ]}
       />
       <View style={{ height: 16 }} />
-      {tab === 'leave' ? <LeaveTab year={year} /> : <CorrectionsTab />}
+      {tab === 'leave' ? <LeaveTab year={year} /> : tab === 'corrections' ? <CorrectionsTab /> : <TravelTab />}
     </Screen>
   );
 }
@@ -151,7 +153,7 @@ function LeaveSheet({ request: r, onClose }: { request: LeaveRequest | null; onC
 
   function confirmCancel() {
     if (!r) return;
-    Alert.alert('Cancel this leave?', 'Your manager will be told. Approved days go back to your balance.', [
+    Alert.alert('Cancel this leave?', 'Your admin will be told. Approved days go back to your balance.', [
       { text: 'Keep it', style: 'cancel' },
       { text: 'Cancel leave', style: 'destructive', onPress: () => cancel.mutate(r.id) },
     ]);
@@ -217,7 +219,7 @@ function CorrectionsTab() {
       <View style={styles.explain}>
         <FileClock size={20} color={colors.primary} />
         <Txt size={13} color={colors.ink} style={{ flex: 1 }}>
-          Forgot to punch, or a wrong time was recorded? Ask your manager to correct that day (last 7 days, up to 3 a month). Approved corrections update your attendance.
+          Forgot to punch, or a wrong time was recorded? Ask your admin to correct that day (last 7 days, up to 3 a month). Approved corrections update your attendance.
         </Txt>
       </View>
       <Button title="New correction" size="lg" icon={<ClipboardPen size={18} color="#fff" />} onPress={() => router.push('/regularization/new')} style={{ marginTop: 14 }} />
@@ -264,6 +266,123 @@ function CorrectionsTab() {
         )}
       </BottomSheet>
     </>
+  );
+}
+
+const tripRange = (t: TravelRequest) => (t.start_date === t.end_date ? fmtDate(t.start_date) : `${fmtDate(t.start_date)} – ${fmtDate(t.end_date)}`);
+const placeSub = (d: TravelRequest['destinations'][number]) =>
+  d.site ? `Site ${d.site.code}` : `${d.address ?? 'Picked place'} · within ${d.radius_m >= 1000 ? `${d.radius_m / 1000} km` : `${d.radius_m} m`}`;
+
+function TravelTab() {
+  const q = useTravelRequests();
+  const items = q.data ?? [];
+  const [open, setOpen] = useState<TravelRequest | null>(null);
+  return (
+    <>
+      <View style={styles.explain}>
+        <PlaneTakeoff size={20} color={colors.primary} />
+        <Txt size={13} color={colors.ink} style={{ flex: 1 }}>
+          Going to a client or another city? Ask first, with the places you will visit. Once your admin approves, you can check in and out at those places on the trip&apos;s days.
+        </Txt>
+      </View>
+      <Button title="New travel request" size="lg" icon={<Plane size={18} color="#fff" />} onPress={() => router.push('/travel/new')} style={{ marginTop: 14 }} />
+
+      <Card padded={false} style={{ marginTop: 16 }}>
+        <CardHeader title="My trips" subtitle={`${items.length} request${items.length === 1 ? '' : 's'}`} icon={<Plane size={18} color={colors.primary} />} />
+        {q.isLoading ? (
+          <ActivityIndicator color={colors.primary} style={{ padding: 24 }} />
+        ) : q.isError ? (
+          <View style={{ padding: 16 }}>
+            <ErrorText>{errorMessage(q.error)}</ErrorText>
+          </View>
+        ) : items.length === 0 ? (
+          <EmptyState title="No travel requests yet" text="Trips you ask for will show here." />
+        ) : (
+          items.map((t, i) => (
+            <Pressable key={t.id} onPress={() => setOpen(t)} style={({ pressed }) => [styles.item, i < items.length - 1 && styles.line, pressed && { backgroundColor: colors.porcelain }]}>
+              <View style={{ flex: 1, gap: 3 }}>
+                <Txt size={14} weight="semibold" numberOfLines={1}>
+                  {t.destinations.map((d) => d.name).join(' → ')}
+                </Txt>
+                <Txt size={12.5} color={colors.muted}>
+                  {tripRange(t)}
+                </Txt>
+              </View>
+              <RequestBadge status={t.status} />
+              <ChevronRight size={16} color={colors.subtle} />
+            </Pressable>
+          ))
+        )}
+      </Card>
+
+      <TravelSheet trip={open} onClose={() => setOpen(null)} />
+    </>
+  );
+}
+
+function TravelSheet({ trip: t, onClose }: { trip: TravelRequest | null; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+  const cancel = useMutation({
+    mutationFn: (id: string) => cancelTravelRequest(id),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.travel });
+      void qc.invalidateQueries({ queryKey: keys.travelToday });
+      onClose();
+    },
+    onError: (e) => setError(errorMessage(e)),
+  });
+  const cancellable = !!t && (t.status === 'PENDING' || (t.status === 'APPROVED' && t.end_date >= todayYmd()));
+
+  function confirmCancel() {
+    if (!t) return;
+    Alert.alert('Cancel this trip?', 'Your admin will see it as cancelled. Check-in at its places stops.', [
+      { text: 'Keep it', style: 'cancel' },
+      { text: 'Cancel trip', style: 'destructive', onPress: () => cancel.mutate(t.id) },
+    ]);
+  }
+
+  return (
+    <BottomSheet
+      open={!!t}
+      onClose={() => {
+        setError(null);
+        onClose();
+      }}
+      title="Travel request"
+      footer={cancellable ? <Button title="Cancel trip" variant="secondary" size="lg" onPress={confirmCancel} loading={cancel.isPending} /> : undefined}
+    >
+      {t && (
+        <View style={{ gap: 14 }}>
+          <RequestBadge status={t.status} />
+          <View style={styles.box}>
+            <Row label="From" value={fmtLongDate(t.start_date)} />
+            <Row label="To" value={fmtLongDate(t.end_date)} />
+            <Row label="Purpose" value={t.purpose} />
+            <Row label="Asked on" value={fmtDate(toYmd(new Date(t.created_at)))} last={!t.approver} />
+            {t.approver && <Row label={t.status === 'REJECTED' ? 'Rejected by' : 'Decided by'} value={t.approver.full_name} last={!t.approver_remark} />}
+            {t.approver_remark && <Row label="Remark" value={t.approver_remark} last />}
+          </View>
+          <View style={styles.box}>
+            {t.destinations.map((d, i) => (
+              <Row
+                key={d.id}
+                icon={<MapPin size={16} color={colors.primary} />}
+                label={`${i + 1}. ${d.name}`}
+                value={
+                  <Txt size={12} color={colors.muted} numberOfLines={2} style={{ maxWidth: 170, textAlign: 'right' }}>
+                    {placeSub(d)}
+                  </Txt>
+                }
+                onPress={d.lat !== null && d.lng !== null ? () => void Linking.openURL(`https://www.google.com/maps?q=${d.lat},${d.lng}`) : undefined}
+                last={i === t.destinations.length - 1}
+              />
+            ))}
+          </View>
+          <ErrorText>{error}</ErrorText>
+        </View>
+      )}
+    </BottomSheet>
   );
 }
 

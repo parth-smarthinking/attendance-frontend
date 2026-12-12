@@ -6,8 +6,9 @@ import { AppState, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, fonts } from '@/constants/theme';
-import { useMe } from '@/lib/api/queries';
+import { useMe, useToday } from '@/lib/api/queries';
 import { useOfflineQueue } from '@/lib/attendance/offline-queue';
+import { usePingTracking } from '@/lib/location/ping-task';
 import { usePushRegistration } from '@/lib/notifications/push';
 import { useAuthStore } from '@/stores/auth-store';
 
@@ -43,6 +44,7 @@ export default function TabsLayout() {
   usePushRegistration();
   useOfflineSync();
   useMe();
+  usePingTracking(useToday().data);
   const insets = useSafeAreaInsets();
   const signedIn = useAuthStore((s) => !!s.accessToken);
   // null = not known yet (opened offline); anything but APPROVED goes back through the device screen.

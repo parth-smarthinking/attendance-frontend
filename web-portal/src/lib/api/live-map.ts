@@ -33,10 +33,50 @@ export interface LiveMapUserDto {
   latitude: number | null;
   longitude: number | null;
   accuracy_m: number | null;
+  /** LIVE: a ping within one interval; NO_SIGNAL: pings stopped (no network, app closed or phone off); LOCATION_OFF. */
+  signal: LiveSignal;
+  /** The approved trip covering today, if any. */
+  travel: LiveTravelDto | null;
+}
+
+export type LiveSignal = "LIVE" | "NO_SIGNAL" | "LOCATION_OFF";
+
+export interface LiveTravelDto {
+  id: Id;
+  purpose: string;
+  start_date: string;
+  end_date: string;
+  destinations: { id: Id; name: string; site_id: Id | null; radius_m: number; lat: number | null; lng: number | null }[];
 }
 
 /** `sites` holds every site the users refer to, with its fence. */
 export interface LiveMapResponse {
   users: LiveMapUserDto[];
   sites: SiteDto[];
+  ping_interval_min: number;
+}
+
+/* ---------- GET /live-map/route?user_id=&date= ---------- */
+
+export interface RoutePointDto {
+  /** PING, or the punch type (CHECK_IN, CHECK_OUT, BREAK_OUT, BREAK_IN). */
+  kind: string;
+  at: IsoDateTime;
+  latitude: number | null;
+  longitude: number | null;
+  accuracy_m: number | null;
+  location_enabled: boolean | null;
+  battery_pct: number | null;
+  inside_site_id: Id | null;
+  /** Sent well after it was taken: the phone had no network then. */
+  delayed: boolean;
+}
+
+export interface RouteResponse {
+  date: string;
+  attendance_day_id: Id | null;
+  check_in_at?: IsoDateTime | null;
+  check_out_at?: IsoDateTime | null;
+  travel: LiveTravelDto | null;
+  points: RoutePointDto[];
 }

@@ -32,23 +32,23 @@ import { useRefData } from "@/lib/admin-portal/ref-data";
 import { useAsync } from "@/lib/use-async";
 import type { Role } from "@/lib/types";
 import { useDeptScope } from "@/lib/admin-portal/dept-scope";
+import { listGroups } from "@/lib/admin-portal/groups";
+import { useCurrentAdmin } from "@/lib/admin-portal/session";
 
 type User = UserRow;
 
-type RoleTab = "all" | "employees" | "managers" | "admins";
+type RoleTab = "all" | "employees" | "admins";
 type SortKey = "code" | "name" | "department" | "lastLogin";
 
 const TAB_ROLES: Record<RoleTab, Role[] | null> = {
   all: null,
   employees: ["EMPLOYEE"],
-  managers: ["MANAGER"],
   admins: ["ADMIN", "SUPER_ADMIN"],
 };
 
 const ROLE_TONE: Record<Role, "navy" | "blue" | "purple" | "grey"> = {
   SUPER_ADMIN: "navy",
   ADMIN: "blue",
-  MANAGER: "purple",
   EMPLOYEE: "grey",
 };
 
@@ -63,6 +63,9 @@ export default function UsersPage() {
   const [deptId, setDeptId] = useDeptScope(); // shared with the top-bar department filter
   const [siteId, setSiteId] = useState("");
   const [managerId, setManagerId] = useState("");
+  const [groupId, setGroupId] = useState("");
+  const { data: groups } = useAsync(listGroups, []);
+  const isSuperAdmin = useCurrentAdmin().role === "SUPER_ADMIN";
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "code", dir: "asc" });
   const [page, setPage] = useState(1);
@@ -70,7 +73,7 @@ export default function UsersPage() {
   const [confirm, setConfirm] = useState<User | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
 
-  const managers = useMemo(() => list.filter((u) => u.role === "MANAGER" || u.role === "ADMIN"), [list]);
+  const managers = useMemo(() => list.filter((u) => u.role === "ADMIN"), [list]);
 
   const base = list.filter(
     (u) =>
@@ -78,6 +81,7 @@ export default function UsersPage() {
       (!deptId || u.departmentId === deptId) &&
       (!siteId || u.siteIds.includes(siteId)) &&
       (!managerId || u.managerId === managerId) &&
+      (!groupId || u.groupId === groupId) &&
       (!query || `${u.fullName} ${u.employeeCode} ${u.phone} ${u.email ?? ""}`.toLowerCase().includes(query.toLowerCase())),
   );
   const tabCount = (t: RoleTab) => base.filter((u) => !TAB_ROLES[t] || TAB_ROLES[t]!.includes(u.role)).length;
@@ -120,6 +124,7 @@ export default function UsersPage() {
         department_id: deptId || undefined,
         site_id: siteId || undefined,
         manager_id: managerId || undefined,
+        group_id: groupId || undefined,
         role: TAB_ROLES[tab]?.length === 1 ? TAB_ROLES[tab]![0] : undefined,
         search: query || undefined,
       });
@@ -128,13 +133,13 @@ export default function UsersPage() {
     }
   };
 
-  const hasFilters = status || deptId || siteId || managerId || query;
+  const hasFilters = status || deptId || siteId || managerId || groupId || query;
 
   return (
     <>
       <PageHeader
         title="Users"
-        subtitle="Employees, managers and admins who use WorkTrack"
+        subtitle={isSuperAdmin ? "Admins and the employees who work under them" : "The employees who work under you"}
         breadcrumbs={[{ label: "Users" }]}
         actions={
           <>
@@ -158,7 +163,6 @@ export default function UsersPage() {
         tabs={[
           { value: "all", label: "Everyone", count: tabCount("all") },
           { value: "employees", label: "Employees", count: tabCount("employees") },
-          { value: "managers", label: "Managers", count: tabCount("managers") },
           { value: "admins", label: "Admins", count: tabCount("admins") },
         ]}
       />
@@ -181,10 +185,18 @@ export default function UsersPage() {
             <option key={s.id} value={s.id}>{s.name}</option>
           ))}
         </Select>
-        <Select value={managerId} onChange={(e) => reset(setManagerId)(e.target.value)} className="w-48">
-          <option value="">All managers</option>
-          {managers.map((m) => (
-            <option key={m.id} value={m.id}>{m.fullName}</option>
+        {isSuperAdmin && (
+          <Select value={managerId} onChange={(e) => reset(setManagerId)(e.target.value)} className="w-48" aria-label="Works under">
+            <option value="">Under any admin</option>
+            {managers.map((m) => (
+              <option key={m.id} value={m.id}>{m.fullName}</option>
+            ))}
+          </Select>
+        )}
+        <Select value={groupId} onChange={(e) => reset(setGroupId)(e.target.value)} className="w-44" aria-label="Group">
+          <option value="">All groups</option>
+          {(groups ?? []).map((g) => (
+            <option key={g.id} value={g.id}>{isSuperAdmin ? `${g.name} · ${g.owner.fullName}` : g.name}</option>
           ))}
         </Select>
         {hasFilters && (
@@ -196,6 +208,7 @@ export default function UsersPage() {
               setDeptId("");
               setSiteId("");
               setManagerId("");
+              setGroupId("");
               setQuery("");
               setPage(1);
             }}
@@ -222,7 +235,8 @@ export default function UsersPage() {
               <Th>Email</Th>
               <Th>Role</Th>
               <SortTh k="department" sort={sort} onSort={onSort}>Department</SortTh>
-              <Th>Manager</Th>
+              <Th>Works under</Th>
+              <Th>Group</Th>
               <Th>Sites</Th>
               <Th>Shift</Th>
               <Th>Device</Th>
@@ -245,6 +259,7 @@ export default function UsersPage() {
                   <Td><Badge tone={ROLE_TONE[u.role]}>{fmtRole(u.role)}</Badge></Td>
                   <Td className="text-muted">{u.departmentName ?? "–"}</Td>
                   <Td className="text-muted">{u.managerName ?? "–"}</Td>
+                  <Td className="text-muted">{u.groupName ?? "–"}</Td>
                   <Td>
                     <div className="flex gap-1">
                       {siteIds.map((id, i) => (
@@ -279,7 +294,7 @@ export default function UsersPage() {
             })}
             {!pageRows.length && (
               <tr>
-                <Td colSpan={13}>
+                <Td colSpan={14}>
                   <EmptyState icon={<UsersRound size={28} />} title="No users match" text="Try another tab, filter or search." />
                 </Td>
               </tr>

@@ -21,7 +21,10 @@ export function PunchCard({
   review,
   busy,
   onReview,
+  label,
 }: {
+  /** Card title, e.g. "Check-in 2" when the day has several sessions. */
+  label?: string;
   type: PunchType;
   punch: AttendanceDayPunchDto | undefined;
   userName: string;
@@ -32,7 +35,7 @@ export function PunchCard({
 }) {
   const { siteById } = useRefData();
   const isIn = type === "CHECK_IN";
-  const title = isIn ? "Check-in" : "Check-out";
+  const title = label ?? (isIn ? "Check-in" : "Check-out");
   const icon = isIn ? <LogIn size={18} /> : <LogOut size={18} />;
 
   if (!punch) {
@@ -90,6 +93,7 @@ export function PunchCard({
             }
           />
           <KeyValue label="Location" value={punch.latitude != null && punch.longitude != null ? <MapLink lat={punch.latitude} lng={punch.longitude} /> : "–"} />
+          <KeyValue label="Battery" value={punch.battery_pct != null ? <span className={punch.battery_pct <= 15 ? "text-danger" : ""}>{punch.battery_pct}%</span> : "–"} />
           <KeyValue label="Device" value={device ? `${device.model ?? "Unknown"} · ${device.platform === "IOS" ? "iOS" : humanize(device.platform)}` : "–"} />
         </div>
 

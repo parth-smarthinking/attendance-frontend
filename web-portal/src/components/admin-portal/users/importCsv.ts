@@ -33,7 +33,7 @@ export const COLUMN_LABELS: Record<ImportColumn, string> = {
   shift_name: "Shift",
 };
 
-const ROLES = ["EMPLOYEE", "MANAGER", "ADMIN"];
+const ROLES = ["EMPLOYEE", "ADMIN"];
 
 function csvCell(v: string) {
   return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;

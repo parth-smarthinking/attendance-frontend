@@ -79,7 +79,7 @@ export interface AuthUser {
   id: string;
   full_name: string;
   employee_code: string;
-  role: 'SUPER_ADMIN' | 'ADMIN' | 'MANAGER' | 'EMPLOYEE';
+  role: 'SUPER_ADMIN' | 'ADMIN' | 'EMPLOYEE';
 }
 
 export interface AuthTokens {
@@ -161,8 +161,15 @@ export interface Today {
   late_minutes: number;
   worked_minutes: number;
   break_minutes: number;
+  /** Checked out between sessions today. */
+  away_minutes?: number;
+  /** Checked out, and may check in again today (another session). */
+  can_check_in_again?: boolean;
+  sessions?: { check_in_at: string; check_out_at: string | null }[];
   on_break: boolean;
   sites: SiteGeofence[];
+  /** Today's approved trip. Check-in is also allowed at its places, sent with fences like the sites'. */
+  travel?: { id: string; purpose: string; start_date: string; end_date: string; places: SiteGeofence[] } | null;
   limits: {
     max_accuracy_m: number;
     max_location_age_s: number;
@@ -186,6 +193,8 @@ export interface PunchFix {
   is_mocked: boolean;
   is_rooted: boolean;
   provider?: string;
+  /** Phone battery 0-100, for admins. */
+  battery_pct?: number;
 }
 
 export interface PunchResult {
@@ -389,3 +398,45 @@ export interface Ping {
   battery_pct?: number;
   captured_at: string;
 }
+
+/* ---------------------------------------------------------------- travel -- */
+
+export interface TravelDestination {
+  id: string;
+  seq: number;
+  /** One of the company's sites; null for any other place. */
+  site: { id: string; code: string; name: string } | null;
+  name: string;
+  address: string | null;
+  /** How close counts as "at this place" for check-in (other places only). */
+  radius_m: number;
+  lat: number | null;
+  lng: number | null;
+}
+
+/** A trip the employee asked to make. While an approved trip covers a day, check-in is also allowed at its places. */
+export interface TravelRequest {
+  id: string;
+  start_date: string;
+  end_date: string;
+  purpose: string;
+  status: RequestStatus;
+  approver: { id: string; full_name: string; employee_code: string } | null;
+  approver_remark: string | null;
+  decided_at: string | null;
+  created_at: string;
+  destinations: TravelDestination[];
+}
+
+/** A place in a new travel request: a site, or another place with its position. */
+/** A site an employee may ask to visit (GET /me/travel/sites). */
+export interface TravelSite {
+  id: string;
+  name: string;
+  code: string;
+  address: string | null;
+}
+
+export type NewTravelDestination =
+  | { site_id: string; name?: string }
+  | { name: string; address?: string; lat: number; lng: number; radius_m: number };

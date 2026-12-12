@@ -7,13 +7,15 @@ import { Clock3, MapPinCheck, MapPinX, RefreshCw, RotateCcw, UsersRound, X } fro
 import { PageHeader } from "@/components/shared/layout/PageHeader";
 import { Button, Card, EmptyState, KpiCard, PersonCell, SearchInput, Select, Toggle } from "@/components/shared/ui";
 import { StatusBadge } from "@/components/shared/ui/status";
-import { GeoMap, type MapFence, type MapPin } from "@/components/shared/map/GeoMap";
+import { GeoMap, type MapFence, type MapPath, type MapPin } from "@/components/shared/map/GeoMap";
 import {
   BatteryCell,
   InsideBadge,
   LastSeen,
   PIN_GREEN,
   PIN_RED,
+  PIN_TRAVEL,
+  SignalBadge,
   STALE_AFTER_MIN,
   SelectedPanel,
   agoLabel,
@@ -23,7 +25,7 @@ import {
   pinColor,
 } from "@/components/admin-portal/live-map/LiveMapParts";
 import { LoadState } from "@/components/admin-portal/PageNotice";
-import { getLiveMap, listUsers } from "@/lib/admin-portal/api";
+import { getDayRoute, getLiveMap, listUsers } from "@/lib/admin-portal/api";
 import { useRefData } from "@/lib/admin-portal/ref-data";
 import { cn } from "@/lib/cn";
 import { useAsync } from "@/lib/use-async";
@@ -107,8 +109,14 @@ export default function LiveMapPage() {
     [missingId],
   );
 
+  // Today's route of the selected person (pings and punches in time order).
+  const [routeFor, setRouteFor] = useState<string | null>(null);
+  const routeUser = selected && routeFor === selected.userId ? selected.userId : null;
+  const { data: route } = useAsync(() => (routeUser ? getDayRoute(routeUser) : Promise.resolve(null)), [routeUser, data?.fetchedAt]);
+
   const select = (id: string | null) => {
     setSelectedState(id);
+    if (id !== routeFor) setRouteFor(null);
     if (userParam && id !== userParam) router.replace("/live-map", { scroll: false });
   };
 
@@ -120,6 +128,22 @@ export default function LiveMapPage() {
   const fences: MapFence[] = activeSites
     .filter((s) => !siteId || s.id === siteId)
     .map((s) => ({ id: s.id, name: s.name, type: s.geofenceType, center: s.center, radiusM: s.radiusM, polygon: s.polygon, highlight: s.id === siteId }));
+
+  // Places of the selected person's trip that are not sites: their check-in circles.
+  const tripFences: MapFence[] = (selected?.travel?.destinations ?? []).flatMap((d) =>
+    !d.siteId && d.position ? [{ id: `trip-${d.id}`, name: `${d.name} (trip)`, type: "CIRCLE" as const, center: d.position, radiusM: d.radiusM, color: PIN_TRAVEL }] : [],
+  );
+  const paths: MapPath[] = routeUser && route ? [{ id: "route", points: route.points.map((p) => p.position), color: PIN_TRAVEL }] : [];
+  const routePins: MapPin[] =
+    routeUser && route
+      ? route.points.map((p, i) => ({
+          id: `route-${i}`,
+          position: p.position,
+          color: p.kind === "PING" ? (p.delayed ? "#a86a10" : "#8a94a6") : "#2864c5",
+          radius: p.kind === "PING" ? 4 : 6,
+          label: `${p.kind === "PING" ? "Ping" : p.kind.replace("_", " ").toLowerCase()} · ${refreshFmt.format(new Date(p.at))}${p.battery_pct != null ? ` · battery ${p.battery_pct}%` : ""}${p.delayed ? " · sent later (no network)" : ""}`,
+        }))
+      : [];
 
   const visible = selected && !rows.includes(selected) ? [...rows, selected] : rows;
   const pins: MapPin[] = visible.flatMap((p) => {
@@ -157,7 +181,7 @@ export default function LiveMapPage() {
     <>
       <PageHeader
         title="Live map"
-        subtitle="Latest position of every checked-in employee, from location pings or the check-in punch."
+        subtitle="Last known position of every checked-in employee. With no network, the last place is shown until the phone sends again."
         breadcrumbs={[{ label: "Workflows" }, { label: "Live map" }]}
         actions={
           <>
@@ -207,9 +231,10 @@ export default function LiveMapPage() {
           {/* Map */}
           <Card className="relative h-[640px] overflow-hidden">
             <GeoMap
-              fences={fences}
-              pins={pins}
-              fitBounds={!selected?.position}
+              fences={[...fences, ...tripFences]}
+              pins={[...routePins, ...pins]}
+              paths={paths}
+              fitBounds={!selected?.position || paths.length > 0}
               center={selected?.position ?? undefined}
               zoom={selected?.position ? 17 : 13}
               onPinClick={(id) => select(id === selectedId ? null : id)}
@@ -217,8 +242,25 @@ export default function LiveMapPage() {
             <div className="pointer-events-none absolute right-3 top-3 z-[500] rounded-[var(--radius-control)] border border-line bg-white/95 px-3 py-2 text-[12px] shadow-sm">
               <p className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full" style={{ background: PIN_GREEN }} /> Inside site</p>
               <p className="mt-1 flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full" style={{ background: PIN_RED }} /> Outside or stale &gt; {STALE_AFTER_MIN} min</p>
+              <p className="mt-1 flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full" style={{ background: PIN_TRAVEL }} /> On an approved trip</p>
             </div>
-            {selected && <SelectedPanel p={selected} now={now} siteById={siteById} onClear={() => select(null)} />}
+            {selected && (
+              <SelectedPanel
+                p={selected}
+                now={now}
+                siteById={siteById}
+                onClear={() => select(null)}
+                routeShown={!!routeUser}
+                onRoute={() => setRouteFor(routeUser ? null : selected.userId)}
+              />
+            )}
+            {routeUser && route && (
+              <div className="pointer-events-none absolute left-3 top-3 z-[500] rounded-[var(--radius-control)] border border-line bg-white/95 px-3 py-2 text-[12px] shadow-sm">
+                <p className="font-medium text-ink">Today&apos;s route · {route.points.length} points</p>
+                <p className="mt-1 flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#a86a10]" /> Sent later (no network then)</p>
+                {route.gaps > 0 && <p className="mt-1 text-muted">{route.gaps} pings without location (location off)</p>}
+              </div>
+            )}
           </Card>
 
           {/* Side list */}
@@ -291,7 +333,11 @@ export default function LiveMapPage() {
                           <td className="whitespace-nowrap border-b border-line px-3 py-2.5"><BatteryCell pct={p.batteryPct} /></td>
                           <td className="whitespace-nowrap border-b border-line px-3 py-2.5">
                             <InsideBadge p={p} distance={distanceFromSite(p, site)} />
-                            {p.locationEnabled === false && <span className="mt-0.5 block text-[11.5px] text-[#a86a10]">Location off</span>}
+                            {p.signal !== "LIVE" && (
+                              <span className="mt-1 block">
+                                <SignalBadge p={p} now={now} />
+                              </span>
+                            )}
                           </td>
                         </tr>
                       );

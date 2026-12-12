@@ -95,6 +95,7 @@ export const fromUser = (u: UserDto): User => {
     status: u.status,
     departmentId: u.department?.id ?? "",
     managerId: u.manager?.id ?? null,
+    groupId: u.group?.id ?? null,
     designation: u.designation ?? "",
     dateOfJoining: u.date_of_joining ?? "",
     siteIds: u.sites.map((s) => s.id),
@@ -237,6 +238,15 @@ export const fromLiveMapUser = (e: LiveMapUserDto): LivePosition => ({
   lastSeenAt: e.last_seen_at,
   batteryPct: e.battery_pct,
   locationEnabled: e.location_enabled,
+  signal: e.signal ?? (e.stale ? "NO_SIGNAL" : "LIVE"),
+  travel: e.travel && {
+    id: e.travel.id,
+    purpose: e.travel.purpose,
+    destinations: e.travel.destinations.map((d) => ({
+      id: d.id, name: d.name, siteId: d.site_id, radiusM: d.radius_m,
+      position: d.lat != null && d.lng != null ? { lat: d.lat, lng: d.lng } : null,
+    })),
+  },
 });
 
 export const fromHoliday = (h: HolidayDto): Holiday => ({

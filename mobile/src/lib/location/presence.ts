@@ -3,6 +3,7 @@ import * as Location from 'expo-location';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 
+import { batteryPct } from '@/lib/device/battery';
 import { checkIntegrity, isDevSimulator } from '@/lib/device/integrity';
 import type { LatLng, PunchFix, SiteGeofence, Today } from '@/types/api';
 
@@ -14,7 +15,7 @@ export type Presence =
   | { kind: 'mocked' }
   | { kind: 'weak'; accuracy: number; limit: number }
   | { kind: 'outside'; site: string; distance: number; accuracy: number }
-  | { kind: 'inside'; site: string; siteId: string; accuracy: number }
+  | { kind: 'inside'; site: string; siteId: string; accuracy: number; travel?: boolean }
   | { kind: 'no-site' };
 
 const R = 6_371_000;
@@ -65,15 +66,18 @@ export function distanceOutside(p: LatLng, site: SiteGeofence) {
 
 export function evaluate(loc: Location.LocationObject, today: Today): Presence {
   if (loc.mocked && !isDevSimulator) return { kind: 'mocked' };
-  if (!today.sites.length) return { kind: 'no-site' };
+  // On an approved trip the trip's places count too.
+  const trip = new Set((today.travel?.places ?? []).map((s) => s.id));
+  const places = [...today.sites, ...(today.travel?.places ?? []).filter((t) => !today.sites.some((s) => s.id === t.id))];
+  if (!places.length) return { kind: 'no-site' };
   const p = { lat: loc.coords.latitude, lng: loc.coords.longitude };
   const accuracy = Math.round(loc.coords.accuracy ?? 9999);
-  const ranked = today.sites.map((s) => ({ s, d: distanceOutside(p, s) })).sort((a, b) => a.d - b.d);
+  const ranked = places.map((s) => ({ s, d: distanceOutside(p, s) })).sort((a, b) => a.d - b.d);
   const near = ranked[0];
   const limit = near.s.max_accuracy_m ?? today.limits.max_accuracy_m;
   if (accuracy > limit) return { kind: 'weak', accuracy, limit };
   if (near.d > 0) return { kind: 'outside', site: near.s.name, distance: Math.round(near.d), accuracy };
-  return { kind: 'inside', site: near.s.name, siteId: near.s.id, accuracy };
+  return { kind: 'inside', site: near.s.name, siteId: near.s.id, accuracy, travel: trip.has(near.s.id) };
 }
 
 /** Watches GPS while the screen is open and the app is in front. `retry` re-checks permission and services. */
@@ -134,6 +138,18 @@ export function usePresence(today: Today | undefined) {
     };
   }, [run]);
 
+  // Location turned back on (or allowed) without leaving the app, e.g. from quick settings: start watching again.
+  const blocked = presence.kind === 'off' || presence.kind === 'denied';
+  useEffect(() => {
+    if (!blocked) return;
+    const tick = setInterval(async () => {
+      const perm = await Location.getForegroundPermissionsAsync().catch(() => null);
+      const ok = perm?.status === 'granted' && perm.android?.accuracy !== 'coarse' && (await Location.hasServicesEnabledAsync().catch(() => false));
+      if (ok) setRun((n) => n + 1);
+    }, 3_000);
+    return () => clearInterval(tick);
+  }, [blocked]);
+
   // Sites arrive after the first fix: evaluate the fix we already have.
   useEffect(() => {
     if (today && last.current) setPresence(evaluate(last.current, today));
@@ -174,5 +190,6 @@ export async function getPunchFix(): Promise<PunchFix> {
     device_time: new Date().toISOString(),
     is_mocked: isDevSimulator ? false : !!loc.mocked,
     is_rooted: isRooted,
+    battery_pct: await batteryPct(),
   };
 }

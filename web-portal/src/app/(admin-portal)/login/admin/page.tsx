@@ -172,7 +172,7 @@ export default function AdminLoginPage() {
             {busy && <Loader2 size={18} className="animate-spin" />} Sign in
           </Button>
           <p className="mt-6 text-center text-[12.5px] text-subtle">
-            For Admin, HR and Manager accounts. Employee?{" "}
+            For Super Admin and Admin accounts. Employee?{" "}
             <Link href="/login/employee" className="font-medium text-primary hover:underline">
               Sign in with your mobile number
             </Link>

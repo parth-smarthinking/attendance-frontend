@@ -97,7 +97,7 @@ export function CardHeader({
   className?: string;
 }) {
   return (
-    <div className={cn("flex items-start justify-between gap-4 border-b border-line px-5 py-4", className)}>
+    <div className={cn("flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-4 sm:gap-4 sm:px-5", className)}>
       <div className="flex items-start gap-3">
         {icon && <div className="mt-0.5 text-subtle">{icon}</div>}
         <div>
@@ -105,7 +105,7 @@ export function CardHeader({
           {subtitle && <p className="mt-0.5 text-[13px] text-muted">{subtitle}</p>}
         </div>
       </div>
-      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }
@@ -373,7 +373,7 @@ export function Modal({
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-2 sm:p-4" onMouseDown={onClose}>
       <div
         role="dialog"
         aria-modal
@@ -381,7 +381,7 @@ export function Modal({
         style={{ maxWidth: width }}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between border-b border-line px-5 py-4">
+        <div className="flex items-start justify-between border-b border-line px-4 py-4 sm:px-5">
           <div>
             <h3 className="text-[16px] font-semibold">{title}</h3>
             {subtitle && <p className="mt-0.5 text-[13px] text-muted">{subtitle}</p>}
@@ -390,8 +390,8 @@ export function Modal({
             <X size={18} />
           </IconButton>
         </div>
-        <div className="px-5 py-4">{children}</div>
-        {footer && <div className="flex justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+        <div className="px-4 py-4 sm:px-5">{children}</div>
+        {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line px-4 py-3 sm:px-5">{footer}</div>}
       </div>
     </div>
   );

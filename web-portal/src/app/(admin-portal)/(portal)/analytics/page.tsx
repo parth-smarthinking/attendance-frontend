@@ -16,10 +16,10 @@ import { useDeptScope } from "@/lib/admin-portal/dept-scope";
 
 const fmtPctOrDash = (v: number | null) => (v === null ? "–" : `${v.toFixed(1)}%`);
 
-/** W22 — Analytics (BRD 10.4): 12-month trends and department comparison. Managers see their own team. */
+/** W22 — Analytics (BRD 10.4): 12-month trends and department comparison. An Admin sees the people under them. */
 export default function AnalyticsPage() {
   const admin = useCurrentAdmin();
-  const isManager = admin.role === "MANAGER";
+  const teamOnly = admin.role === "ADMIN";
   const ref = useRefData();
 
   const today = useToday();
@@ -37,8 +37,8 @@ export default function AnalyticsPage() {
     () =>
       !today || problem
         ? Promise.resolve(null)
-        : getAnalyticsOverview({ from, to, department_id: isManager ? undefined : departmentId || undefined, site_id: siteId || undefined }),
-    [today, from, to, departmentId, siteId, isManager, problem],
+        : getAnalyticsOverview({ from, to, department_id: departmentId || undefined, site_id: siteId || undefined }),
+    [today, from, to, departmentId, siteId, problem],
   );
 
   const reset = () => {
@@ -58,11 +58,11 @@ export default function AnalyticsPage() {
         breadcrumbs={[{ label: "Insights" }, { label: "Analytics" }]}
       />
 
-      {isManager && (
+      {teamOnly && (
         <div className="mb-5 flex items-start gap-3 rounded-[var(--radius-card)] border border-primary/25 bg-primary-soft px-4 py-3 text-[13.5px] text-navy">
           <UsersRound size={18} className="mt-0.5 shrink-0" />
           <span>
-            Showing <span className="font-semibold">your team only</span>. Admins see the whole company.
+            Showing <span className="font-semibold">the people who work under you</span>. The Super Admin sees the whole company.
           </span>
         </div>
       )}
@@ -77,7 +77,7 @@ export default function AnalyticsPage() {
             To
             <Input type="month" value={to} min={from || undefined} max={defaultTo || undefined} onChange={(e) => setTo(e.target.value)} className="w-40" aria-label="To month" />
           </label>
-          {!isManager && (
+          {(
             <Select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)} className="w-48" aria-label="Department">
               <option value="">All departments</option>
               {ref.departments.map((d) => (
@@ -123,7 +123,7 @@ export default function AnalyticsPage() {
             <KpiCard label="Attendance %" value={fmtPctOrDash(t.attendancePct)} sub="Days present out of working days" icon={<Percent size={17} />} tone="green" />
             <KpiCard label="Late %" value={fmtPctOrDash(t.latePct)} sub="Late check-ins out of days present" icon={<TrendingUp size={17} />} tone="amber" />
             <KpiCard label="Late count" value={t.lateCount.toLocaleString("en-IN")} sub="Late check-ins in the range" icon={<Clock3 size={17} />} tone="orange" />
-            <KpiCard label="Employees" value={t.employees.toLocaleString("en-IN")} sub={isManager ? "In your team" : "Matching the filters"} icon={<Users size={17} />} tone="blue" />
+            <KpiCard label="Employees" value={t.employees.toLocaleString("en-IN")} sub={teamOnly ? "In your team" : "Matching the filters"} icon={<Users size={17} />} tone="blue" />
             <KpiCard label="Blocked attempts" value={t.blockedAttempts.toLocaleString("en-IN")} sub="Punches the app refused" icon={<ShieldAlert size={17} />} tone="red" />
           </div>
 

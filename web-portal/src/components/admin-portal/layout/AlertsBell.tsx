@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Bell, ChevronRight } from "lucide-react";
+import { Bell, ChevronRight, Plane } from "lucide-react";
 
 import { ALERT_TYPE_LABEL, SEVERITY_META } from "@/components/shared/ui/status";
 import { openAlertsSummary } from "@/lib/admin-portal/api";
 import { adminSessionStore } from "@/lib/admin-portal/session";
+import { pendingTravelSummary } from "@/lib/admin-portal/travel";
 import { useAlertsVersion } from "@/lib/alerts-store";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDate, fmtDateTime } from "@/lib/format";
 import { useAsync } from "@/lib/use-async";
 
 const REFRESH_MS = 60_000;
@@ -22,6 +23,10 @@ export function AlertsBell() {
     () => (signedIn ? openAlertsSummary(6) : Promise.resolve({ total: 0, latest: [] })),
     [signedIn, version, tick],
   );
+  const travel = useAsync(
+    () => (signedIn ? pendingTravelSummary(3).catch(() => ({ total: 0, latest: [] })) : Promise.resolve({ total: 0, latest: [] })),
+    [signedIn, version, tick],
+  ).data;
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -52,13 +57,16 @@ export function AlertsBell() {
   }, [open]);
 
   const latest = data?.latest ?? [];
-  const count = data?.total ?? 0;
+  const alertCount = data?.total ?? 0;
+  const trips = travel?.latest ?? [];
+  const tripCount = travel?.total ?? 0;
+  const count = alertCount + tripCount;
 
   return (
     <div ref={ref} className="relative">
       <button suppressHydrationWarning
         type="button"
-        aria-label={count ? `Alerts, ${count} open` : "Alerts"}
+        aria-label={count ? `Alerts and requests, ${count} waiting` : "Alerts"}
         aria-expanded={open}
         onClick={toggle}
         className="relative flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-porcelain"
@@ -72,13 +80,36 @@ export function AlertsBell() {
       </button>
 
       {open && (
-        <div className="absolute right-0 z-40 mt-2 w-[380px] overflow-hidden rounded-[var(--radius-card)] border border-line bg-white shadow-xl">
+        <div className="fixed inset-x-3 top-16 z-40 overflow-hidden sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-[380px] rounded-[var(--radius-card)] border border-line bg-white shadow-xl">
+          {tripCount > 0 && (
+            <div className="border-b border-line bg-purple-50/60">
+              <div className="flex items-center justify-between px-4 pt-3">
+                <p className="text-[14px] font-semibold text-ink">Travel requests</p>
+                <span className="text-[12.5px] text-muted">{tripCount} waiting</span>
+              </div>
+              <ul>
+                {trips.map((t) => (
+                  <li key={t.id}>
+                    <Link href="/travel-requests" onClick={() => setOpen(false)} className="flex gap-3 px-4 py-2.5 hover:bg-porcelain">
+                      <Plane size={15} className="mt-0.5 shrink-0 text-violet-600" aria-hidden />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-semibold text-ink">{t.user.fullName} asks to travel</span>
+                        <span className="block truncate text-[12.5px] text-muted">
+                          {t.destinations.map((d) => d.name).join(", ")} · {t.startDate === t.endDate ? fmtDate(t.startDate) : `${fmtDate(t.startDate)} – ${fmtDate(t.endDate)}`}
+                        </span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div className="flex items-center justify-between border-b border-line px-4 py-3">
             <p className="text-[14px] font-semibold text-ink">Alerts</p>
-            <span className="text-[12.5px] text-muted">{count} open</span>
+            <span className="text-[12.5px] text-muted">{alertCount} open</span>
           </div>
           {latest.length ? (
-            <ul className="max-h-[380px] divide-y divide-line overflow-y-auto">
+            <ul className="max-h-[50vh] divide-y sm:max-h-[380px] divide-line overflow-y-auto">
               {latest.map((a) => {
                 return (
                   <li key={a.id}>

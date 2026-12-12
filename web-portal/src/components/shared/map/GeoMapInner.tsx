@@ -14,6 +14,16 @@ export interface MapFence {
   polygon?: LatLng[] | null;
   active?: boolean;
   highlight?: boolean;
+  /** Outline colour (default: brand blue, grey when inactive). */
+  color?: string;
+}
+
+/** A line through points in order, e.g. an employee's route for the day. */
+export interface MapPath {
+  id: string;
+  points: LatLng[];
+  color?: string;
+  dashed?: boolean;
 }
 
 export interface MapPin {
@@ -29,6 +39,7 @@ export interface MapPin {
 export interface GeoMapProps {
   fences?: MapFence[];
   pins?: MapPin[];
+  paths?: MapPath[];
   center?: LatLng;
   zoom?: number;
   /** Fit the view to all fences + pins */
@@ -60,6 +71,7 @@ const DEFAULT_CENTER: LatLng = { lat: 23.0225, lng: 72.5714 };
 export default function GeoMapInner({
   fences = [],
   pins = [],
+  paths = [],
   center,
   zoom = 15,
   fitBounds = true,
@@ -134,7 +146,7 @@ export default function GeoMapInner({
   }, []);
 
   // 2) Draw fences, pins and the polygon draft from props.
-  const dataKey = JSON.stringify([fences, pins, draftPolygon ?? null]);
+  const dataKey = JSON.stringify([fences, pins, paths, draftPolygon ?? null]);
   useEffect(() => {
     const L = libRef.current;
     const map = mapRef.current;
@@ -145,7 +157,7 @@ export default function GeoMapInner({
     const boundsPts: Leaflet.LatLngTuple[] = [];
 
     for (const f of fences) {
-      const color = f.active === false ? GREY : PRIMARY;
+      const color = f.color ?? (f.active === false ? GREY : PRIMARY);
       const style: Leaflet.PathOptions = {
         color,
         weight: f.highlight ? 3 : 2,
@@ -195,6 +207,13 @@ export default function GeoMapInner({
           });
         }
       });
+    }
+
+    for (const path of paths) {
+      if (path.points.length < 2) continue;
+      const pts = path.points.map((p) => [p.lat, p.lng] as Leaflet.LatLngTuple);
+      L.polyline(pts, { color: path.color ?? PRIMARY, weight: 3, opacity: 0.85, dashArray: path.dashed ? "6 6" : undefined, interactive: false }).addTo(group);
+      boundsPts.push(...pts);
     }
 
     for (const p of pins) {

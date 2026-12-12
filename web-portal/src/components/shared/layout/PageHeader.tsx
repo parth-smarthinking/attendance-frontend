@@ -17,9 +17,9 @@ export function PageHeader({
   homeHref?: string;
 }) {
   return (
-    <div className="mb-6">
+    <div className="mb-5 sm:mb-6">
       {breadcrumbs && (
-        <nav className="mb-2 flex items-center gap-1.5 text-[13px] text-muted">
+        <nav className="mb-2 flex flex-wrap items-center gap-1.5 text-[13px] text-muted">
           <Link href={homeHref} className="hover:text-primary" aria-label="Home">
             <Home size={14} />
           </Link>
@@ -37,9 +37,9 @@ export function PageHeader({
           ))}
         </nav>
       )}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[26px] font-semibold leading-8 tracking-tight text-ink">{title}</h1>
+      <div className="flex flex-wrap items-end justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <h1 className="text-[22px] font-semibold leading-7 sm:text-[26px] sm:leading-8 tracking-tight text-ink">{title}</h1>
           {subtitle && <p className="mt-1 text-[14px] text-muted">{subtitle}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

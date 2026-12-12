@@ -20,7 +20,9 @@ export interface UserListQuery extends ListQuery {
   role?: Role;
   department_id?: Id;
   site_id?: Id;
+  /** The admin people work under. */
   manager_id?: Id;
+  group_id?: Id;
   is_attendance_tracked?: boolean;
 }
 
@@ -33,7 +35,10 @@ export interface UserDto {
   role: Role;
   status: UserStatus;
   department: DepartmentRef | null;
+  /** The admin this person works under (their admin sees and tracks them). */
   manager: UserRef | null;
+  /** One of their admin's groups. */
+  group: { id: Id; name: string } | null;
   designation: string | null;
   date_of_joining: IsoDate | null;
   /** Storage key; show it through GET /files/signed-url. */
@@ -105,11 +110,13 @@ export interface CreateUserRequest {
   full_name: string;
   /** E.164, e.g. +919876543210 */
   phone: string;
-  /** Required for SUPER_ADMIN, ADMIN and MANAGER. */
+  /** Required for SUPER_ADMIN and ADMIN. */
   email?: string | null;
   role?: Role;
   department_id?: Id | null;
+  /** Super Admin only: the admin an employee works under. An Admin's new employees are always their own. */
   manager_id?: Id | null;
+  group_id?: Id | null;
   designation?: string | null;
   date_of_joining?: IsoDate | null;
   site_ids?: Id[];
