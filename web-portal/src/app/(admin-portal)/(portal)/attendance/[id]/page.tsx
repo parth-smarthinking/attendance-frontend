@@ -34,7 +34,7 @@ import {
   type DayRow,
 } from "@/lib/admin-portal/api";
 import { useRefData } from "@/lib/admin-portal/ref-data";
-import { errorMessage, isApiError, type AttendanceDayDetailDto } from "@/lib/api";
+import { errorMessage, isApiError, type AttendanceDayDetailDto, type AttendanceDayPunchDto } from "@/lib/api";
 import { fmtDateTime, fmtLongDate, fmtMinutes, fmtTime, humanize } from "@/lib/format";
 import { useAsync } from "@/lib/use-async";
 import type { AttendanceStatus, AuditLog, PunchReview } from "@/lib/types";
@@ -83,10 +83,10 @@ function DayDetail({ initial }: { initial: AttendanceDayDetailDto }) {
   const user = day.user;
   const { shiftById, siteById } = useRefData();
   const shift = shiftById(day.shiftId);
-  const inPunch = dto.punches.find((p) => p.punch_type === "CHECK_IN");
-  const outPunch = [...dto.punches].reverse().find((p) => p.punch_type === "CHECK_OUT");
+  // Every check-in → check-out pair of the day (an employee may check out and in again several times).
+  const sessions = sessionsOf(dto.punches);
   const [reviews, setReviews] = useState<Record<string, PunchReview>>({});
-  const reviewOf = (p: typeof inPunch) => (p ? (reviews[p.id] ?? p.review_status) : "NONE");
+  const reviewOf = (p: AttendanceDayPunchDto | undefined) => (p ? (reviews[p.id] ?? p.review_status) : "NONE");
   const [reviewBusy, setReviewBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
   const { data: historyData, reload: reloadHistory } = useAsync(() => listAuditFor("attendance_day", dto.id), [dto.id]);
@@ -169,28 +169,38 @@ function DayDetail({ initial }: { initial: AttendanceDayDetailDto }) {
           <Mini label="Late by" value={day.lateMinutes ? `${day.lateMinutes} min` : "–"} warn={day.isLate} />
           <Mini label="Early exit" value={day.checkOutAt && day.earlyExitMinutes ? `${day.earlyExitMinutes} min` : "–"} last />
         </div>
+        {sessions.length > 1 && (
+          <p className="border-t border-line px-5 py-2.5 text-[13px] text-muted">
+            {sessions.length} sessions today: checked out and in again {sessions.length - 1} {sessions.length === 2 ? "time" : "times"}
+            {dto.away_minutes ? `, away ${fmtMinutes(dto.away_minutes)} (not counted as worked)` : ""}.
+          </p>
+        )}
       </Card>
 
-      <div className="grid gap-6 xl:grid-cols-2">
-        <PunchCard
-          type="CHECK_IN"
-          punch={inPunch}
-          userName={user.fullName}
-          profileUrl={dto.profile_photo_url}
-          review={reviewOf(inPunch)}
-          busy={reviewBusy}
-          onReview={(r) => inPunch && review(inPunch.id, r)}
-        />
-        <PunchCard
-          type="CHECK_OUT"
-          punch={outPunch}
-          userName={user.fullName}
-          profileUrl={dto.profile_photo_url}
-          review={reviewOf(outPunch)}
-          busy={reviewBusy}
-          onReview={(r) => outPunch && review(outPunch.id, r)}
-        />
-      </div>
+      {sessions.map((s, i) => (
+        <section key={s.in?.id ?? s.out?.id ?? i} className={i ? "mt-6" : ""}>
+          {sessions.length > 1 && <h3 className="mb-3 text-[14px] font-semibold text-ink">Session {i + 1}</h3>}
+          <div className="grid gap-6 xl:grid-cols-2">
+            {(["CHECK_IN", "CHECK_OUT"] as const).map((type) => {
+              const p = type === "CHECK_IN" ? s.in : s.out;
+              const name = type === "CHECK_IN" ? "Check-in" : "Check-out";
+              return (
+                <PunchCard
+                  key={type}
+                  type={type}
+                  label={sessions.length > 1 ? `${name} ${i + 1}` : undefined}
+                  punch={p}
+                  userName={user.fullName}
+                  profileUrl={dto.profile_photo_url}
+                  review={reviewOf(p)}
+                  busy={reviewBusy}
+                  onReview={(r) => p && review(p.id, r)}
+                />
+              );
+            })}
+          </div>
+        </section>
+      ))}
 
       <Card className="mt-6 overflow-hidden">
         <CardHeader
@@ -365,7 +375,7 @@ function EditPanel({
           />
         </Field>
       </div>
-      <div className="flex items-center justify-between gap-2 border-t border-line px-5 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-3">
         <span className="text-[12.5px] text-muted">{dirty ? "Unsaved changes" : "No changes"}</span>
         <div className="flex gap-2">
           <Button
@@ -449,4 +459,19 @@ function HistoryCard({ entries }: { entries: AuditLog[] }) {
       )}
     </Card>
   );
+}
+
+/** Pairs each check-in with the check-out after it. A day with no punches still shows one empty pair. */
+function sessionsOf(punches: AttendanceDayPunchDto[]) {
+  const out: { in?: AttendanceDayPunchDto; out?: AttendanceDayPunchDto }[] = [];
+  for (const p of [...punches].sort((a, b) => Date.parse(a.server_time) - Date.parse(b.server_time))) {
+    const last = out[out.length - 1];
+    if (p.punch_type === "CHECK_IN") {
+      if (!last || last.in || last.out) out.push({ in: p });
+    } else if (p.punch_type === "CHECK_OUT") {
+      if (last && !last.out) last.out = p;
+      else out.push({ out: p });
+    }
+  }
+  return out.length ? out : [{}];
 }

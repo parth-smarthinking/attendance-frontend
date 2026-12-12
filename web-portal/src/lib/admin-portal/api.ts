@@ -11,6 +11,7 @@ import {
   fromOvertimeRequest,
   type AlertDto,
   type LiveMapResponse,
+  type RouteResponse,
   type OvertimeRequestDto,
   fromAttendanceDay,
   fromAuditLog,
@@ -152,6 +153,8 @@ export const testSitePoint = (id: string, lat: number, lng: number, accuracyM = 
 export type UserRow = User & {
   departmentName: string | null;
   managerName: string | null;
+  groupId: string | null;
+  groupName: string | null;
   siteNames: string[];
   shiftName: string | null;
   mfaEnabled: boolean;
@@ -162,6 +165,8 @@ export const toUserRow = (u: UserDto): UserRow => ({
   ...fromUser(u),
   departmentName: u.department?.name ?? null,
   managerName: u.manager?.full_name ?? null,
+  groupId: u.group?.id ?? null,
+  groupName: u.group?.name ?? null,
   siteNames: u.sites.map((s) => s.name),
   shiftName: u.shift?.name ?? null,
   mfaEnabled: u.mfa_enabled,
@@ -482,7 +487,17 @@ export const closeAlert = async (id: string, remark: string) => fromAlert(await 
 /** Checked-in users with their latest position, plus the sites (with fences) they refer to. */
 export async function getLiveMap(f: { site_id?: string; department_id?: string }) {
   const res = await api.get<LiveMapResponse>("/live-map", { query: f });
-  return { positions: res.users.map(fromLiveMapUser), sites: res.sites.map(fromSite) };
+  return { positions: res.users.map(fromLiveMapUser), sites: res.sites.map(fromSite), pingIntervalMin: res.ping_interval_min ?? 15 };
+}
+
+/** One person's day: every ping and punch in time order (pings sent late after a network gap included). */
+export async function getDayRoute(userId: string, date?: string) {
+  const res = await api.get<RouteResponse>("/live-map/route", { query: { user_id: userId, date } });
+  return {
+    ...res,
+    points: res.points.flatMap((p) => (p.latitude != null && p.longitude != null ? [{ ...p, position: { lat: p.latitude, lng: p.longitude } }] : [])),
+    gaps: res.points.filter((p) => p.latitude == null || p.longitude == null).length,
+  };
 }
 
 /* ---------- files ---------- */

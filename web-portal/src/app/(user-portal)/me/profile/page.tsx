@@ -15,7 +15,7 @@ import { useAsync } from "@/lib/user-portal/use-async";
 import { fmtDate, WEEKDAYS } from "@/lib/format";
 import { EmployeeGate } from "@/components/user-portal/EmployeeShell";
 
-/** M9 — Profile: photo, code, department, manager, sites, shift, device status, version, Logout. */
+/** M9 — Profile: photo, code, department, admin, sites, shift, device status, version, Logout. */
 export default function ProfilePage() {
   return (
     <EmployeeGate>
@@ -76,7 +76,7 @@ function ProfilePageScreen() {
         <div className="grid items-start gap-5 xl:grid-cols-2">
           <Section title="Work" icon={<Briefcase size={18} />}>
             <Item icon={<Building2 size={17} />} label="Department" value={p.department?.name ?? "–"} />
-            <Item icon={<UserRound size={17} />} label="Manager" value={p.manager?.full_name ?? "–"} />
+            <Item icon={<UserRound size={17} />} label="Admin" value={p.manager?.full_name ?? "–"} />
             <Item icon={<Briefcase size={17} />} label="Joined" value={fmtDate(p.date_of_joining)} />
           </Section>
 

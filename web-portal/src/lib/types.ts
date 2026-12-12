@@ -1,6 +1,7 @@
 /** Domain types from the BRD (sections 6 and 7). */
 
-export type Role = "SUPER_ADMIN" | "ADMIN" | "MANAGER" | "EMPLOYEE";
+/** Super Admin > Admin > Employee (the Manager role is retired). */
+export type Role = "SUPER_ADMIN" | "ADMIN" | "EMPLOYEE";
 export type UserStatus = "ACTIVE" | "INACTIVE";
 export type DeviceStatus = "PENDING" | "APPROVED" | "REJECTED" | "REVOKED";
 /** WEB = employee web pages (browser-generated device ID). */
@@ -86,7 +87,10 @@ export interface User {
   role: Role;
   status: UserStatus;
   departmentId: string;
+  /** The admin this person works under. */
   managerId: string | null;
+  /** One of their admin's groups. */
+  groupId?: string | null;
   designation: string;
   dateOfJoining: string;
   siteIds: string[];
@@ -238,7 +242,9 @@ export type AlertType =
   | "LEFT_SITE"
   | "LOCATION_OFF_DURING_SHIFT"
   | "NEW_DEVICE"
-  | "REPEATED_BLOCKS";
+  | "REPEATED_BLOCKS"
+  /** Pings stopped during a shift: no network, app closed, battery saver or phone off. */
+  | "LOCATION_SIGNAL_LOST";
 export type AlertSeverity = "LOW" | "MEDIUM" | "HIGH";
 /** BRD 9.2 alert_status. */
 export type AlertStatus = "OPEN" | "ACKNOWLEDGED" | "CLOSED";
@@ -285,6 +291,10 @@ export interface LivePosition {
   positionAt: string | null;
   accuracyM: number | null;
   lastSeenAt: string;
+  /** LIVE, NO_SIGNAL (pings stopped) or LOCATION_OFF. */
+  signal: "LIVE" | "NO_SIGNAL" | "LOCATION_OFF";
+  /** Today's approved trip and its places. */
+  travel: { id: string; purpose: string; destinations: { id: string; name: string; siteId: string | null; radiusM: number; position: LatLng | null }[] } | null;
   batteryPct: number | null;
   /** From the latest ping; null when only the punch is known. */
   locationEnabled: boolean | null;

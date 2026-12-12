@@ -24,6 +24,9 @@ import type {
   Regularization,
   SyncResultItem,
   Today,
+  TravelRequest,
+  NewTravelDestination,
+  TravelSite,
 } from '@/types/api';
 
 import { api } from './client';
@@ -134,6 +137,16 @@ export const createRegularization = (body: {
   site_id: string;
   reason: string;
 }) => data<Regularization>(api.post('/me/regularizations', body));
+
+/* ---------------------------------------------------------------- travel -- */
+
+export const getTravelRequests = () => page<TravelRequest>(api.get('/me/travel-requests', { params: { limit: 100 } }));
+/** Today's approved trip, or null. */
+export const getTravelSites = () => data<TravelSite[]>(api.get('/me/travel/sites'));
+export const getTravelToday = () => data<TravelRequest | null>(api.get('/me/travel/today'));
+export const createTravelRequest = (body: { start_date: string; end_date: string; purpose: string; destinations: NewTravelDestination[] }) =>
+  data<TravelRequest>(api.post('/me/travel-requests', body));
+export const cancelTravelRequest = (id: string) => data<TravelRequest>(api.post(`/me/travel-requests/${id}/cancel`));
 
 /* --------------------------------------------------------- notifications -- */
 

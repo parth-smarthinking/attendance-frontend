@@ -58,7 +58,7 @@ export function DeptScopePicker() {
   };
 
   return (
-    <div ref={boxRef} className="relative w-[230px]">
+    <div ref={boxRef} className="relative w-[150px] sm:w-[230px]">
       <Building size={15} className={cn("pointer-events-none absolute left-3 top-1/2 -translate-y-1/2", selected ? "text-primary" : "text-subtle")} />
       <input
         role="combobox"

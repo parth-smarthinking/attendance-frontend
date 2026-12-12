@@ -12,7 +12,7 @@ export default function NewUserPage() {
     <>
       <PageHeader
         title="Add user"
-        subtitle="Create an employee, manager or admin account"
+        subtitle="Create an employee or admin account"
         breadcrumbs={[{ label: "Users", href: "/users" }, { label: "Add user" }]}
       />
       <UserForm onCancel={() => router.push("/users")} />

@@ -234,7 +234,7 @@ export default function BulkImportPage() {
                 ))}
               </ul>
               <p className="mt-4 text-[12.5px] leading-5 text-muted">
-                Phone as <code>+91XXXXXXXXXX</code>. Email is required for ADMIN and MANAGER. Separate several site codes with <code>|</code>. Dates as YYYY-MM-DD.
+                Phone as <code>+91XXXXXXXXXX</code>. Email is required for ADMIN. Separate several site codes with <code>|</code>. Dates as YYYY-MM-DD.
               </p>
               <Button variant="secondary" className="mt-4 w-full" onClick={downloadTemplate}>
                 <Download size={16} /> Download template

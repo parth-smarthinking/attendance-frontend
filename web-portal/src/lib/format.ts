@@ -31,7 +31,7 @@ export function fmtMinutes(min: number | null | undefined) {
 export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export const fmtRole = (role: string) =>
-  ({ SUPER_ADMIN: "Super Admin", ADMIN: "Admin", MANAGER: "Manager", EMPLOYEE: "Employee" })[role] ?? role;
+  ({ SUPER_ADMIN: "Super Admin", ADMIN: "Admin", EMPLOYEE: "Employee" } as Record<string, string>)[role] ?? role;
 
 export const humanize = (code: string) =>
   code.toLowerCase().replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());

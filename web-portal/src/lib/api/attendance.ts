@@ -64,6 +64,8 @@ export interface AttendanceDayPunchDto {
   selfie_key: string | null;
   /** Short-lived signed link (SLF-04). */
   selfie_url: string | null;
+  /** Phone battery at the punch, 0-100 (admins only). */
+  battery_pct?: number | null;
 }
 
 export interface AttendanceDayDetailDto extends AttendanceDayDto {
@@ -72,6 +74,8 @@ export interface AttendanceDayDetailDto extends AttendanceDayDto {
   shift_end_at: IsoDateTime | null;
   remarks: string | null;
   is_finalized: boolean;
+  /** Minutes checked out between sessions (check out, then check in again). Not worked. */
+  away_minutes?: number;
   punches: AttendanceDayPunchDto[];
   map: {
     sites: { id: Id; lat: number; lng: number; polygon: { lat: number; lng: number }[] | null }[];

@@ -42,7 +42,6 @@ export default function LocationPermissionScreen() {
           <>
             <Button title="Open Settings" size="lg" onPress={() => void Linking.openSettings()} />
             <Button title="Try again" size="lg" variant="secondary" onPress={() => void allow()} />
-            <Button title="Not now" size="lg" variant="ghost" onPress={() => router.replace('/home')} />
           </>
         ) : (
           <Button title="Agree and allow location" size="lg" onPress={() => void allow()} loading={state === 'asking'} />
@@ -59,7 +58,7 @@ export default function LocationPermissionScreen() {
         <Txt size={14} color={colors.muted} style={styles.text}>
           {denied
             ? "You can't mark attendance until location is allowed for this app."
-            : 'We check that you are inside your work site when you check in or out, and every 15 minutes while you are checked in.'}
+            : 'This app works only with location on. We check that you are inside your work site when you check in or out, and every few minutes while you are checked in.'}
         </Txt>
 
         {denied ? (
@@ -74,7 +73,7 @@ export default function LocationPermissionScreen() {
         ) : (
           <View style={{ width: '100%', gap: 10, marginTop: 28 }}>
             <Point icon={<MapPin size={17} color={colors.primary} />} text="Your check-in counts only inside an assigned site." />
-            <Point icon={<ShieldCheck size={17} color={colors.primary} />} text="Location is read at check-in and check-out, and every 15 minutes while you are checked in. Never after you check out." />
+            <Point icon={<ShieldCheck size={17} color={colors.primary} />} text="Location is read at check-in and check-out, and every few minutes while you are checked in (also without internet). Never after you check out." />
             <Point icon={<CircleCheck size={17} color={colors.primary} />} text="A selfie is taken at every punch to confirm it is you." />
             {!consented && (
               <Txt size={12} color={colors.muted} style={{ textAlign: 'center', marginTop: 6 }}>

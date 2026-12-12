@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LogOut } from "lucide-react";
+import { useEffect, useSyncExternalStore } from "react";
+import { LogOut, X } from "lucide-react";
 
 import { Avatar } from "@/components/shared/ui";
 import { cn } from "@/lib/cn";
@@ -12,12 +13,66 @@ import { fmtRole } from "@/lib/format";
 import { Logo } from "@/components/shared/layout/Logo";
 import { NAV } from "./nav";
 
+/* The slide-in menu on phones and tablets: opened from the top bar's menu button. */
+let menuOpen = false;
+const listeners = new Set<() => void>();
+export function setMobileMenu(open: boolean) {
+  menuOpen = open;
+  listeners.forEach((l) => l());
+}
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+const useMobileMenu = () => useSyncExternalStore(subscribe, () => menuOpen, () => false);
+
+/** Desktop: a fixed sidebar. Below 1024px: the same menu as a drawer, closed by a link, the backdrop or Escape. */
 export function Sidebar() {
+  const open = useMobileMenu();
+  const pathname = usePathname();
+  useEffect(() => setMobileMenu(false), [pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMobileMenu(false);
+    document.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+    };
+  }, [open]);
+  return (
+    <>
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col border-r border-line bg-white lg:flex">
+        <SidebarBody />
+      </aside>
+      {open && (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+          <button type="button" aria-label="Close menu" className="absolute inset-0 bg-ink/40" onClick={() => setMobileMenu(false)} />
+          <aside className="absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col bg-white shadow-xl">
+            <button
+              type="button"
+              aria-label="Close menu"
+              onClick={() => setMobileMenu(false)}
+              className="absolute right-3 top-4 rounded-md p-1.5 text-muted hover:bg-porcelain"
+            >
+              <X size={20} />
+            </button>
+            <SidebarBody />
+          </aside>
+        </div>
+      )}
+    </>
+  );
+}
+
+function SidebarBody() {
   const pathname = usePathname();
   const router = useRouter();
   const admin = useCurrentAdmin();
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col border-r border-line bg-white lg:flex">
+    <>
       <div className="px-5 pb-4 pt-5">
         <Logo />
       </div>
@@ -68,7 +123,7 @@ export function Sidebar() {
           <LogOut size={17} />
         </button>
       </div>
-    </aside>
+    </>
   );
 }
 

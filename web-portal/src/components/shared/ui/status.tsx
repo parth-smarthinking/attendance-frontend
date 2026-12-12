@@ -80,6 +80,7 @@ export const ALERT_TYPE_LABEL: Record<AlertType, string> = {
   LOCATION_OFF_DURING_SHIFT: "Location off in shift",
   NEW_DEVICE: "New device",
   REPEATED_BLOCKS: "Repeated blocks",
+  LOCATION_SIGNAL_LOST: "Location stopped",
 };
 const ALERT_TYPE_TONE: Record<AlertType, Tone> = {
   MOCK_LOCATION_ATTEMPT: "red",
@@ -88,6 +89,7 @@ const ALERT_TYPE_TONE: Record<AlertType, Tone> = {
   LEFT_SITE: "amber",
   LOCATION_OFF_DURING_SHIFT: "purple",
   NEW_DEVICE: "blue",
+  LOCATION_SIGNAL_LOST: "amber",
 };
 export function AlertTypeBadge({ type }: { type: AlertType }) {
   return <Badge tone={ALERT_TYPE_TONE[type]}>{ALERT_TYPE_LABEL[type]}</Badge>;

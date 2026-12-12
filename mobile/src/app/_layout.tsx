@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { LocationLock } from '@/components/app/LocationLock';
 import { colors } from '@/constants/theme';
 import { queryClient } from '@/lib/api/query-client';
 // Registers the background location task before anything else runs (PING-01).
@@ -35,8 +36,10 @@ export default function RootLayout() {
           <Stack.Screen name="notifications" />
           <Stack.Screen name="leave/apply" options={{ presentation: 'modal' }} />
           <Stack.Screen name="regularization/new" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="travel/new" options={{ presentation: 'modal' }} />
           <Stack.Screen name="blocked" options={{ gestureEnabled: false }} />
         </Stack>
+        <LocationLock />
       </QueryClientProvider>
     </SafeAreaProvider>
   );

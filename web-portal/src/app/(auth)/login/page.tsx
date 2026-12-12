@@ -11,7 +11,7 @@ const OPTIONS = [
     href: "/login/admin",
     icon: ShieldCheck,
     title: "Admin / HR",
-    text: "Admins, HR and managers. Manage sites, people, devices and reports.",
+    text: "Super Admins and Admins. Manage sites, people, devices and reports.",
     how: "Email and password",
   },
   {
