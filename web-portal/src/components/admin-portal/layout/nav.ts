@@ -1,4 +1,5 @@
 import {
+  LifeBuoy,
   BellRing,
   Building,
   Building2,
@@ -63,6 +64,7 @@ export const NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { href: "/live-map", label: "Live map", icon: Radar },
       { href: "/travel-requests", label: "Travel Requests", icon: Plane, roles: ["SUPER_ADMIN", "ADMIN"] },
+      { href: "/issues", label: "Reported Issues", icon: LifeBuoy, roles: ["SUPER_ADMIN", "ADMIN"] },
       { href: "/alerts", label: "Alerts", icon: BellRing },
       { href: "/overtime", label: "Overtime", icon: Timer },
     ],

@@ -429,6 +429,21 @@ export interface TravelRequest {
 }
 
 /** A place in a new travel request: a site, or another place with its position. */
+export type IssueCategory = 'APP_PROBLEM' | 'ATTENDANCE' | 'LOCATION' | 'DEVICE' | 'OTHER';
+export type IssueStatus = 'OPEN' | 'IN_PROGRESS' | 'RESOLVED';
+
+/** "Report an issue" (POST /me/issues). */
+export interface IssueReport {
+  id: string;
+  category: IssueCategory;
+  description: string;
+  status: IssueStatus;
+  admin_remark: string | null;
+  handled_by: { id: string; full_name: string } | null;
+  resolved_at: string | null;
+  created_at: string;
+}
+
 /** A site an employee may ask to visit (GET /me/travel/sites). */
 export interface TravelSite {
   id: string;

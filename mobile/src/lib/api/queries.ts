@@ -22,6 +22,7 @@ export const keys = {
   travel: ['travel-requests'] as const,
   travelToday: ['travel-today'] as const,
   travelSites: ['travel-sites'] as const,
+  issues: ['my-issues'] as const,
   notifications: ['notifications'] as const,
   signedUrl: (k: string) => ['signed-url', k] as const,
 };
@@ -71,6 +72,7 @@ export const useLeaveTypes = () => useQuery({ queryKey: keys.leaveTypes, queryFn
 export const useLeaveBalances = (year: number) => useQuery({ queryKey: keys.balances(year), queryFn: () => ep.getLeaveBalances(year) });
 export const useLeaveRequests = () => useQuery({ queryKey: keys.leaveRequests, queryFn: ep.getLeaveRequests });
 export const useTravelRequests = () => useQuery({ queryKey: keys.travel, queryFn: ep.getTravelRequests });
+export const useMyIssues = () => useQuery({ queryKey: keys.issues, queryFn: ep.getMyIssues });
 export const useTravelSites = () => useQuery({ queryKey: keys.travelSites, queryFn: ep.getTravelSites, staleTime: 10 * 60_000 });
 export const useTravelToday = () => useQuery({ queryKey: keys.travelToday, queryFn: ep.getTravelToday, staleTime: 5 * 60_000 });
 export const useRegularizations = () => useQuery({ queryKey: keys.regularizations, queryFn: ep.getRegularizations });
