@@ -45,7 +45,8 @@ const data = <T>(p: Promise<{ data: DataResponse<T> }>) => p.then((r) => r.data.
 export const getMobileConfig = () => data<MobileConfig>(api.get('/auth/mobile-config'));
 
 /** phone: 10 digits; the server adds +91. */
-export const sendOtp = (phone: string) => data<OtpSendResponse>(api.post('/auth/otp/send', { phone: `+91${phone}` }));
+export const sendOtp = (phone: string, pushToken?: string | null) =>
+  data<OtpSendResponse>(api.post('/auth/otp/send', { phone: `+91${phone}`, ...(pushToken && { push_token: pushToken }) }));
 
 export async function verifyOtp(phone: string, otp: string) {
   const device = await getDeviceInfo();
