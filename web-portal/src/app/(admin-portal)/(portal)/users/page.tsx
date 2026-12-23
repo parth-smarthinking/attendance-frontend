@@ -167,33 +167,33 @@ export default function UsersPage() {
         ]}
       />
 
-      <div className="mb-5 flex flex-wrap items-center gap-3">
-        <Select value={status} onChange={(e) => reset(setStatus)(e.target.value)} className="w-40">
+      <div className="mb-5 grid grid-cols-2 items-center gap-3 sm:flex sm:flex-wrap">
+        <Select value={status} onChange={(e) => reset(setStatus)(e.target.value)} className="w-full sm:w-40">
           <option value="">All statuses</option>
           <option value="ACTIVE">Active</option>
           <option value="INACTIVE">Inactive</option>
         </Select>
-        <Select value={deptId} onChange={(e) => reset(setDeptId)(e.target.value)} className="w-48">
+        <Select value={deptId} onChange={(e) => reset(setDeptId)(e.target.value)} className="w-full sm:w-48">
           <option value="">All departments</option>
           {departments.map((d) => (
             <option key={d.id} value={d.id}>{d.name}</option>
           ))}
         </Select>
-        <Select value={siteId} onChange={(e) => reset(setSiteId)(e.target.value)} className="w-48">
+        <Select value={siteId} onChange={(e) => reset(setSiteId)(e.target.value)} className="w-full sm:w-48">
           <option value="">All sites</option>
           {sites.map((s) => (
             <option key={s.id} value={s.id}>{s.name}</option>
           ))}
         </Select>
         {isSuperAdmin && (
-          <Select value={managerId} onChange={(e) => reset(setManagerId)(e.target.value)} className="w-48" aria-label="Works under">
+          <Select value={managerId} onChange={(e) => reset(setManagerId)(e.target.value)} className="w-full sm:w-48" aria-label="Works under">
             <option value="">Under any admin</option>
             {managers.map((m) => (
               <option key={m.id} value={m.id}>{m.fullName}</option>
             ))}
           </Select>
         )}
-        <Select value={groupId} onChange={(e) => reset(setGroupId)(e.target.value)} className="w-44" aria-label="Group">
+        <Select value={groupId} onChange={(e) => reset(setGroupId)(e.target.value)} className="w-full sm:w-44" aria-label="Group">
           <option value="">All groups</option>
           {(groups ?? []).map((g) => (
             <option key={g.id} value={g.id}>{isSuperAdmin ? `${g.name} · ${g.owner.fullName}` : g.name}</option>
@@ -216,7 +216,7 @@ export default function UsersPage() {
             Clear filters
           </Button>
         )}
-        <SearchInput value={query} onChange={reset(setQuery)} placeholder="Find people" className="ml-auto w-64" />
+        <SearchInput value={query} onChange={reset(setQuery)} placeholder="Find people" className="col-span-2 w-full sm:ml-auto sm:w-64" />
       </div>
 
       <PageNotice notice={notice} onDismiss={() => setNotice(null)} />

@@ -109,7 +109,20 @@ function OtpRow({ otp: o }: { otp: DevOtp }) {
   const [copied, setCopied] = useState(false);
   const usable = o.latest && !o.expired;
   const copy = async () => {
-    await navigator.clipboard.writeText(o.otp);
+    if (navigator.clipboard) {
+      await navigator.clipboard.writeText(o.otp);
+    } else {
+      // Browsers hide the clipboard API on plain http addresses (a phone on the Wi-Fi).
+      const box = document.createElement("textarea");
+      box.value = o.otp;
+      box.style.position = "fixed";
+      box.style.opacity = "0";
+      document.body.appendChild(box);
+      box.select();
+      const ok = document.execCommand("copy");
+      box.remove();
+      if (!ok) return;
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };

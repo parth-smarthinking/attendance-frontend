@@ -151,7 +151,7 @@ export default function DevicesPage() {
               { value: "ALL", label: "All devices", count: counts.ALL },
             ]}
           />
-          <div className="flex items-center gap-2 pb-2.5">
+          <div className="flex w-full items-center gap-2 pb-2.5 sm:w-auto">
             <SearchInput
               value={query}
               onChange={(v) => {
@@ -159,9 +159,9 @@ export default function DevicesPage() {
                 setPage(1);
               }}
               placeholder="Search employee, model, ID"
-              className="w-64"
+              className="min-w-0 flex-1 sm:w-64 sm:flex-none"
             />
-            <Button variant={showFilters || activeFilters ? "secondary" : "ghost"} onClick={() => setShowFilters((s) => !s)}>
+            <Button className="shrink-0" variant={showFilters || activeFilters ? "secondary" : "ghost"} onClick={() => setShowFilters((s) => !s)}>
               <ListFilter size={16} /> {activeFilters ? `Filters · ${activeFilters}` : "Add filters"}
             </Button>
           </div>

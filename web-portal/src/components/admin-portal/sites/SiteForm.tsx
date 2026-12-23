@@ -205,8 +205,8 @@ export function SiteForm({ site, justCreated = false }: { site?: Site; justCreat
   return (
     <div className="grid gap-4 xl:grid-cols-[1fr_400px]">
       {/* Map */}
-      <Card className="relative overflow-hidden">
-        <div className="absolute left-14 top-3 z-[1000] flex flex-wrap items-center gap-2">
+      <Card className="relative isolate overflow-hidden">
+        <div className="absolute left-14 top-3 z-[1000] flex max-sm:right-36 flex-wrap items-center gap-2">
           <div className="rounded-[var(--radius-control)] bg-white/95 px-3 py-1.5 text-[12.5px] text-muted shadow-[var(--shadow-card)]">
             {testMode
               ? "Click anywhere to test a point"
@@ -217,7 +217,7 @@ export function SiteForm({ site, justCreated = false }: { site?: Site; justCreat
                   : `Click to add points (${points.length}/50)`}
           </div>
         </div>
-        <div className="absolute right-3 top-3 z-[1000] flex gap-2">
+        <div className="absolute right-3 top-3 z-[1000] flex gap-2 max-sm:flex-col max-sm:items-end">
           <Button
             size="sm"
             variant={testMode ? "primary" : "secondary"}

@@ -1,7 +1,18 @@
+import { networkInterfaces } from "node:os";
+
 import type { NextConfig } from "next";
+
+// `next dev` only serves its scripts to localhost, so on a phone the sign-in page shows but does
+// nothing. Allow this computer's own Wi-Fi/LAN addresses, read when the dev server starts:
+// restart it after changing networks. Ignored by production builds.
+const lanAddresses = Object.values(networkInterfaces())
+  .flatMap((list) => list ?? [])
+  .filter((a) => a.family === "IPv4" && !a.internal)
+  .map((a) => a.address);
 
 const nextConfig: NextConfig = {
   /* config options here */
+  allowedDevOrigins: lanAddresses,
   cacheComponents: true,
   partialPrefetching: true,
   // Send the root URL to the sign-in chooser (Admin / HR or Employee).

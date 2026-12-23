@@ -58,7 +58,7 @@ export function DeptScopePicker() {
   };
 
   return (
-    <div ref={boxRef} className="relative w-[150px] sm:w-[230px]">
+    <div ref={boxRef} className="relative w-[min(176px,47vw)] sm:w-[230px]">
       <Building size={15} className={cn("pointer-events-none absolute left-3 top-1/2 -translate-y-1/2", selected ? "text-primary" : "text-subtle")} />
       <input
         role="combobox"
@@ -93,7 +93,7 @@ export function DeptScopePicker() {
           }
         }}
         className={cn(
-          "h-10 w-full rounded-[var(--radius-control)] border pl-9 pr-14 text-sm placeholder:text-subtle focus:border-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/15",
+          "h-10 w-full rounded-[var(--radius-control)] border pl-9 pr-8 text-sm placeholder:text-subtle focus:border-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/15",
           selected ? "border-primary/40 bg-primary-soft font-medium text-primary" : "border-line bg-porcelain",
         )}
       />
