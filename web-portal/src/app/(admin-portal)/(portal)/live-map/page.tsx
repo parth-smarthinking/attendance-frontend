@@ -227,7 +227,7 @@ export default function LiveMapPage() {
       )}
 
       {data && (
-        <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_560px]">
+        <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_560px]">
           {/* Map */}
           <Card className="relative h-[640px] overflow-hidden">
             <GeoMap

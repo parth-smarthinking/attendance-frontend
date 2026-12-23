@@ -119,7 +119,7 @@ export default function UserDetailPage() {
       <PageNotice notice={notice} onDismiss={() => setNotice(null)} />
 
       <Card className="mb-6">
-        <div className="flex flex-wrap items-center gap-5 px-5 py-5">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3 px-5 py-5 max-sm:gap-x-4">
           <Avatar name={user.fullName} size={64} />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -133,15 +133,15 @@ export default function UserDetailPage() {
             </p>
             <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-muted">
               <span className="flex items-center gap-1.5"><Phone size={14} className="text-subtle" />{user.phone}</span>
-              {user.email && <span className="flex items-center gap-1.5"><Mail size={14} className="text-subtle" />{user.email}</span>}
+              {user.email && <span className="flex min-w-0 items-center gap-1.5"><Mail size={14} className="shrink-0 text-subtle" /><span className="min-w-0 break-all">{user.email}</span></span>}
               {d.sites.length > 0 && (
                 <span className="flex items-center gap-1.5"><MapPin size={14} className="text-subtle" />{(d.sites.find((s) => s.is_primary) ?? d.sites[0]).name}</span>
               )}
               {user.dateOfJoining && <span className="flex items-center gap-1.5"><CalendarDays size={14} className="text-subtle" />Joined {fmtDate(user.dateOfJoining)}</span>}
             </div>
           </div>
-          <div className="text-right text-[13px] text-muted">
-            <div className="mb-1"><DeviceBadge status={user.deviceStatus} /></div>
+          <div className="text-right text-[13px] text-muted max-sm:flex max-sm:w-full max-sm:items-center max-sm:justify-between max-sm:text-left">
+            <div className="sm:mb-1"><DeviceBadge status={user.deviceStatus} /></div>
             Last login {fmtDateTime(user.lastLoginAt)}
           </div>
         </div>

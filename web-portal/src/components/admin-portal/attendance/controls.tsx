@@ -21,9 +21,9 @@ export function DateRangeInput({
   max?: string;
 }) {
   const input =
-    "h-10 w-[132px] bg-transparent text-sm text-ink focus:outline-none [&::-webkit-calendar-picker-indicator]:opacity-60";
+    "h-10 w-[132px] min-w-0 max-sm:flex-1 bg-transparent text-sm text-ink focus:outline-none [&::-webkit-calendar-picker-indicator]:opacity-60";
   return (
-    <div className="flex h-10 items-center gap-2 rounded-[var(--radius-control)] border border-line-strong bg-white px-3 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
+    <div className="flex h-10 max-w-full items-center gap-2 rounded-[var(--radius-control)] border border-line-strong bg-white px-3 max-sm:w-full max-sm:gap-1.5 max-sm:px-2.5 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
       <CalendarDays size={16} className="shrink-0 text-subtle" />
       <input
         type="date"

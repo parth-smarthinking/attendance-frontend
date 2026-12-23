@@ -295,14 +295,23 @@ export function Tabs<T extends string>({
   className?: string;
 }) {
   return (
-    <div className={cn("flex gap-6 border-b border-line", className)}>
+    // Below lg the row scrolls sideways when the tabs don't fit, instead of running off the screen.
+    <div
+      className={cn(
+        "flex min-w-0 max-w-full gap-6 border-b border-line max-lg:overflow-x-auto max-lg:overflow-y-hidden max-lg:[scrollbar-width:none] max-sm:gap-4",
+        className,
+      )}
+    >
       {tabs.map((t) => (
         <button
           key={t.value}
           type="button"
-          onClick={() => onChange(t.value)}
+          onClick={(e) => {
+            e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+            onChange(t.value);
+          }}
           className={cn(
-            "-mb-px flex items-center gap-2 border-b-2 pb-2.5 pt-1 text-sm font-medium transition-colors",
+            "-mb-px flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 pb-2.5 pt-1 text-sm font-medium transition-colors",
             value === t.value ? "border-primary text-primary" : "border-transparent text-muted hover:text-ink",
           )}
         >
