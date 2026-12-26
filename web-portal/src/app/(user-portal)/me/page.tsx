@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { CalendarCheck2, CalendarClock, Camera, Coffee, LogIn, LogOut, MapPin, PartyPopper, Timer } from "lucide-react";
 
+import { FaceStatusCard } from "@/components/user-portal/FaceStatusCard";
 import { EmployeeGate } from "@/components/user-portal/EmployeeShell";
 import { LocationBanner } from "@/components/user-portal/LocationBanner";
 import { useNow } from "@/components/user-portal/ui";
@@ -54,8 +55,10 @@ function EmployeeHomeScreen() {
   if (error) return <Card className="p-6 text-center text-[14px] text-danger">{error.message}</Card>;
   if (!today || !session) return null;
 
-  const presence = loc.kind === "fix" ? presenceOf(loc.fix, today.sites, today.limits.max_accuracy_m) : null;
-  const canPunch = presence?.kind === "inside";
+  const presence = loc.kind === "fix" ? presenceOf(loc.fix, today.sites) : null;
+  // Without an approved face the server refuses every punch.
+  const face = today.face_verification?.required && today.face_verification.status !== "ACTIVE" ? today.face_verification : null;
+  const canPunch = presence?.kind === "inside" && !face;
   const checkedIn = today.state === "CHECKED_IN";
   const done = today.state === "CHECKED_OUT";
   // /me/today has no site name; the month list has it for today's row.
@@ -71,6 +74,7 @@ function EmployeeHomeScreen() {
 
   function onPunch() {
     if (canPunch) return router.push("/me/punch");
+    if (face) return setHint(face.status === "PENDING" ? "You can check in after an admin approves your face photos." : "Verify your face first.");
     // LOC-11 / BRD 5.1: attempts with location off or denied are reported to the server.
     if (loc.kind === "off" || loc.kind === "denied") {
       void clientEvent({
@@ -85,9 +89,7 @@ function EmployeeHomeScreen() {
     setHint(
       presence?.kind === "outside"
         ? `You need to be inside ${presence.siteName} to ${checkedIn ? "check out" : "check in"}.`
-        : presence?.kind === "weak"
-          ? "Waiting for a stronger GPS signal."
-          : "Waiting for your location.",
+        : "Waiting for your location.",
     );
   }
 
@@ -102,6 +104,8 @@ function EmployeeHomeScreen() {
           </LinkButton>
         }
       />
+
+      {face && <FaceStatusCard face={face} />}
 
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">

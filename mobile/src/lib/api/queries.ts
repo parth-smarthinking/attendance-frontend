@@ -95,7 +95,7 @@ export function refreshAttendance() {
   void queryClient.invalidateQueries({ queryKey: ['day'] });
 }
 
-/* Last known /me/today, kept on the phone so Home can still offer offline punches after a cold start (OFF-01). */
+/* Last known /me/today, kept on the phone so Home and location readings still work after a cold start without internet. */
 const TODAY_CACHE = 'cache.me_today';
 
 export async function cacheToday(today: Today) {

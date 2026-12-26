@@ -1,9 +1,9 @@
 import type { FacePose } from "@/lib/types";
 
 export const POSE_META: Record<FacePose, { label: string; hint: string }> = {
-  FRONT: { label: "Front", hint: "Looking straight at the camera" },
-  LEFT: { label: "Slight left", hint: "Head turned a little to the left" },
-  RIGHT: { label: "Slight right", hint: "Head turned a little to the right" },
+  FRONT: { label: "Photo 1", hint: "Looking straight at the camera" },
+  LEFT: { label: "Photo 2", hint: "Straight again, a new photo" },
+  RIGHT: { label: "Photo 3", hint: "Straight again, a new photo" },
 };
 
 export const FACE_PHOTO_TYPES = ["image/jpeg", "image/png"];

@@ -94,15 +94,12 @@ export function requestPermission(): Promise<PermissionStateX> {
 
 export type Presence =
   | { kind: "inside"; siteName: string; accuracy: number }
-  | { kind: "outside"; siteName: string; distanceM: number; accuracy: number }
-  | { kind: "weak"; accuracy: number; limit: number };
+  | { kind: "outside"; siteName: string; distanceM: number; accuracy: number };
 
-/** What the banner says for a fix: weak signal, outside (distance), or inside a site. */
-export function presenceOf(fix: Fix, sites: MeSiteGeofence[], defaultLimit: number): Presence | null {
+/** What the banner says for a fix: outside (distance) or inside a site. GPS accuracy is shown but never blocks. */
+export function presenceOf(fix: Fix, sites: MeSiteGeofence[]): Presence | null {
   const near = nearestFence(fix, sites);
   if (!near) return null;
-  const limit = near.fence.max_accuracy_m ?? defaultLimit;
-  if (fix.accuracy > limit) return { kind: "weak", accuracy: fix.accuracy, limit };
   if (near.outsideM > 0) return { kind: "outside", siteName: near.fence.name, distanceM: Math.round(near.outsideM), accuracy: fix.accuracy };
   return { kind: "inside", siteName: near.fence.name, accuracy: fix.accuracy };
 }

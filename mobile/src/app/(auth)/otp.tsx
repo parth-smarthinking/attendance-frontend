@@ -33,7 +33,7 @@ export default function OtpScreen() {
     return () => clearInterval(id);
   }, []);
 
-  // Test backends push the code to this phone: fill it in and sign in, as if it was typed.
+  // When the code is pushed to this phone, fill it in and sign in, as if it was typed.
   const latestVerify = useRef<(value: string) => Promise<void>>(async () => undefined);
   useEffect(() => {
     latestVerify.current = verify;
@@ -75,10 +75,14 @@ export default function OtpScreen() {
         setError('Too many wrong codes. This number is locked for 15 minutes.');
       } else if (err.code === 'OTP_INVALID') {
         setError(
-          Number.isFinite(attemptsLeft) ? `Wrong code. ${attemptsLeft} attempt${attemptsLeft === 1 ? '' : 's'} left.` : 'Wrong code. Check the SMS and try again.',
+          Number.isFinite(attemptsLeft) ? `Wrong code. ${attemptsLeft} attempt${attemptsLeft === 1 ? '' : 's'} left.` : 'Wrong code. Check the notification and try again.',
         );
       } else if (err.code === 'OTP_EXPIRED') {
         setError('This code has expired. Request a new one.');
+      } else if (err.code === 'FACE_MISMATCH' || err.code === 'FACE_NOT_VERIFIED') {
+        // The face step has to be done again before a new code can be used.
+        setLocked(true);
+        setError(`${err.message}. Tap "Change number" to take the face photos again.`);
       } else setError(errorMessage(err));
       setCode('');
       setBusy(false);
@@ -112,7 +116,7 @@ export default function OtpScreen() {
         Enter the code
       </Txt>
       <Txt size={14} color={colors.muted} style={{ marginTop: 6 }}>
-        If <Txt size={14} weight="medium">{masked}</Txt> is registered, you&apos;ll get a 6-digit code by SMS. It expires in 5 minutes.
+        If <Txt size={14} weight="medium">{masked}</Txt> is registered, a 6-digit code was sent as a notification to your registered phone, or to this phone if it is your first sign-in. It expires in 5 minutes. Lost your old phone? Ask your admin.
       </Txt>
 
       <Pressable onPress={() => input.current?.focus()} style={styles.boxes} accessibilityLabel="One-time code">

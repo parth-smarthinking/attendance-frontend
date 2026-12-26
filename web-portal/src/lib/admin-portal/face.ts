@@ -2,8 +2,8 @@
 
 /**
  * Face enrolment (Face tab on the user detail page, BRD 10.3 /users/:id/face): status, enrol 3
- * photos, re-enrol, reset. Admin and Super Admin. The server checks the photos and keeps only an
- * encrypted face signature, never the photos.
+ * photos, re-enrol, reset. Admin and Super Admin. The server checks the photos and keeps them
+ * with an encrypted face signature until a reset.
  */
 
 import { fromFaceProfile, type FaceProfileDto, type UserDetailDto } from "@/lib/api";

@@ -58,8 +58,8 @@ async function deviceToken(timeoutMs?: number): Promise<string | null> {
 }
 
 /**
- * Sent with the OTP request. Test backends (no SMS service) push the sign-in code to this phone; a real backend
- * ignores it. Never fails and never holds up the request for long.
+ * Sent with the OTP request. The backend pushes the sign-in code to this phone only on a first sign-in or when this is
+ * the registered phone; otherwise the registered phone gets it. Never fails and never holds up the request for long.
  */
 export async function signInPushToken(): Promise<string | null> {
   try {
@@ -69,7 +69,7 @@ export async function signInPushToken(): Promise<string | null> {
   }
 }
 
-/** The code from a sign-in push (test backends only), or null for any other notification. */
+/** The code from a sign-in push, or null for any other notification. */
 export function signInCodeOf(notification: Notifications.Notification): string | null {
   const data = notification.request.content.data as { type?: unknown; otp?: unknown } | undefined;
   return data?.type === 'SIGN_IN_OTP' && typeof data.otp === 'string' && /^\d{6}$/.test(data.otp) ? data.otp : null;

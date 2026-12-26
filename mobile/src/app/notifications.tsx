@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { Bell, BellOff, CalendarCheck2, ClipboardCheck, LifeBuoy, Plane, Timer, TriangleAlert, Users } from 'lucide-react-native';
+import { Bell, BellOff, CalendarCheck2, ClipboardCheck, LifeBuoy, Plane, ScanFace, Timer, TriangleAlert, Users } from 'lucide-react-native';
 import { type ReactNode, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 
@@ -23,6 +23,7 @@ const LOOKS: Record<string, Look> = {
   ALERT: { icon: (c) => <TriangleAlert size={18} color={c} />, bg: colors.dangerSoft, fg: colors.danger },
   TRAVEL_DECIDED: { icon: (c) => <Plane size={18} color={c} />, bg: colors.purpleSoft, fg: colors.purple },
   ISSUE_UPDATED: { icon: (c) => <LifeBuoy size={18} color={c} />, bg: colors.successSoft, fg: colors.successInk },
+  FACE_DECIDED: { icon: (c) => <ScanFace size={18} color={c} />, bg: colors.primarySoft, fg: colors.primary },
   TEAM_ABSENT: { icon: (c) => <Users size={18} color={c} />, bg: colors.warningSoft, fg: colors.warning },
 };
 const DEFAULT_LOOK: Look = { icon: (c) => <Bell size={18} color={c} />, bg: '#E3E9F3', fg: colors.navy };
@@ -31,6 +32,7 @@ const DEFAULT_LOOK: Look = { icon: (c) => <Bell size={18} color={c} />, bg: '#E3
 function target(n: Notice) {
   if (n.type === 'LEAVE_DECIDED' || n.type === 'REGULARIZATION_DECIDED' || n.type === 'TRAVEL_DECIDED') return '/requests' as const;
   if (n.type === 'ISSUE_UPDATED') return '/issue/report' as const;
+  if (n.type === 'FACE_DECIDED') return '/home' as const;
   return null;
 }
 

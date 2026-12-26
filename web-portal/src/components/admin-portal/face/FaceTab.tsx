@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { RefreshCw, RotateCcw, ScanFace, ShieldCheck } from "lucide-react";
 
@@ -35,7 +36,9 @@ export function FaceTab({ user, onNotice }: { user: Person; onNotice: (n: Notice
 
   if (!face) return <LoadState loading={loading} error={error} onRetry={reload} label="the face profile" />;
 
-  const enrolled = face.status !== "NOT_ENROLLED";
+  const enrolled = face.status === "ENROLLED";
+  /** The employee sent photos: decided on the Face Approvals page. */
+  const sent = face.status === "PENDING" || face.status === "REJECTED";
 
   /** Errors (no face, two faces, liveness…) are shown in the popup. */
   const saveEnrol = async (photos: Record<FacePose, string>) => {
@@ -91,7 +94,12 @@ export function FaceTab({ user, onNotice }: { user: Person; onNotice: (n: Notice
                 <KeyValue label="Enrolled by" value={by.loading ? "…" : (by.data ?? "–")} />
               </>
             ) : (
-              face.wasReset && <KeyValue label="Reset on" value={fmtDateTime(face.updatedAt)} />
+              sent ? (
+                <>
+                  <KeyValue label="Sent on" value={fmtDateTime(face.enrolledAt)} />
+                  {face.remark && <KeyValue label="Reason" value={face.remark} />}
+                </>
+              ) : face.wasReset && <KeyValue label="Reset on" value={fmtDateTime(face.updatedAt)} />
             )}
           </div>
 
@@ -102,15 +110,29 @@ export function FaceTab({ user, onNotice }: { user: Person; onNotice: (n: Notice
             <span>
               {enrolled ? (
                 <>
-                  <b className="text-ink">{user.fullName} is enrolled.</b> Check-in selfies are matched against the enrolled face. For privacy, the 3
-                  photos used to enrol are not kept: only an encrypted face signature is stored. Use <b className="text-ink">Re-enrol</b> after a big change
+                  <b className="text-ink">{user.fullName} is enrolled.</b> Check-in selfies are matched against the enrolled face. The 3 photos are
+                  stored privately and deleted when the face is reset. Use <b className="text-ink">Re-enrol</b> after a big change
                   in appearance.
+                </>
+              ) : sent ? (
+                <>
+                  <b className="text-ink">
+                    {face.status === "PENDING" ? `${user.fullName} sent face photos and can't check in yet.` : "The photos were rejected."}
+                  </b>{" "}
+                  {face.status === "PENDING" ? (
+                    <>
+                      Check them on the{" "}
+                      <Link href="/face-approvals" className="font-medium text-primary hover:underline">Face Approvals</Link> page.
+                    </>
+                  ) : (
+                    `${user.fullName} was asked to send new ones.`
+                  )}{" "}
+                  You can also enrol 3 photos yourself, which takes effect at once.
                 </>
               ) : (
                 <>
-                  <b className="text-ink">{face.wasReset ? "The face profile was reset." : "Not enrolled yet."}</b> Enrol 3 photos (front, slight left, slight
-                  right) so check-in selfies can be matched to {user.fullName}. The photos are checked and then discarded; only an encrypted face signature is
-                  kept.
+                  <b className="text-ink">{face.wasReset ? "The face profile was reset." : "Not enrolled yet."}</b> Enrol 3 photos (all looking straight
+                  at the camera) so check-in selfies can be matched to {user.fullName}. The photos are checked, then stored privately.
                 </>
               )}
             </span>

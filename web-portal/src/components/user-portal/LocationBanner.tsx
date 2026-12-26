@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CircleCheck, Loader2, LocateOff, MapPinOff, Navigation, ShieldAlert, SignalLow } from "lucide-react";
+import { CircleCheck, Loader2, LocateOff, MapPinOff, Navigation, ShieldAlert } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
@@ -62,17 +62,10 @@ export function LocationBanner({ loc, presence, onRetry }: { loc: LocationState;
       </Banner>
     );
   }
-  if (presence.kind === "weak") {
-    return (
-      <Banner tone="amber" icon={<SignalLow size={20} />} title={`Weak GPS signal (±${Math.round(presence.accuracy)} m)`}>
-        Needs ±{presence.limit} m or better. Move near a window or step outside for a moment.
-      </Banner>
-    );
-  }
   if (presence.kind === "outside") {
     return (
       <Banner tone="amber" icon={<Navigation size={20} />} title={`Outside site · ${presence.distanceM.toLocaleString("en-IN")} m away`}>
-        You are {presence.distanceM.toLocaleString("en-IN")} m from {presence.siteName}. Go inside the site to mark attendance.
+        You are {presence.distanceM.toLocaleString("en-IN")} m from {presence.siteName} (GPS accuracy ±{Math.round(presence.accuracy)} m). Go inside the site to mark attendance.
       </Banner>
     );
   }

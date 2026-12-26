@@ -15,7 +15,7 @@ export type FaceEnrolMode = "enrol" | "reenrol";
 
 type Slot = { state: "checking" } | { state: "ok"; url: string } | { state: "bad"; url: string | null; problem: string };
 
-/** Enrol (first time) or Re-enrol (replaces the enrolled face). The server checks the photos and keeps none of them. */
+/** Enrol (first time) or Re-enrol (replaces the enrolled face). The server checks the photos. */
 export function FaceEnrolModal({
   target,
   onClose,
@@ -86,7 +86,7 @@ function Body({
       <p className="mb-4 flex items-start gap-2 rounded-[var(--radius-control)] bg-primary-soft px-3 py-2.5 text-[13px] text-primary">
         <Info size={16} className="mt-0.5 shrink-0" />
         <span>
-          Add 3 clear photos of the employee: front, slight left and slight right. Only one face in the photo, good light, no cap or sunglasses. JPG or PNG,
+          Add 3 clear photos of the employee, all looking straight at the camera. Only one face in the photo, good light, no cap or sunglasses. JPG or PNG,
           up to {FACE_PHOTO_MAX_MB} MB each.
         </span>
       </p>

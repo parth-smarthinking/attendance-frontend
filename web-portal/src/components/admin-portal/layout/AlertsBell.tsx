@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Bell, ChevronRight, LifeBuoy, Plane } from "lucide-react";
+import { Bell, ChevronRight, LifeBuoy, Plane, ScanFace } from "lucide-react";
 
 import { ALERT_TYPE_LABEL, SEVERITY_META } from "@/components/shared/ui/status";
 import { openAlertsSummary } from "@/lib/admin-portal/api";
 import { adminSessionStore } from "@/lib/admin-portal/session";
+import { pendingFacesSummary } from "@/lib/admin-portal/face-verifications";
 import { ISSUE_CATEGORY_LABEL, openIssuesSummary } from "@/lib/admin-portal/issues";
 import { pendingTravelSummary } from "@/lib/admin-portal/travel";
 import { useAlertsVersion } from "@/lib/alerts-store";
@@ -30,6 +31,10 @@ export function AlertsBell() {
   ).data;
   const issues = useAsync(
     () => (signedIn ? openIssuesSummary(3).catch(() => ({ total: 0, latest: [] })) : Promise.resolve({ total: 0, latest: [] })),
+    [signedIn, version, tick],
+  ).data;
+  const faces = useAsync(
+    () => (signedIn ? pendingFacesSummary(3).catch(() => ({ total: 0, latest: [] })) : Promise.resolve({ total: 0, latest: [] })),
     [signedIn, version, tick],
   ).data;
   const [open, setOpen] = useState(false);
@@ -67,7 +72,9 @@ export function AlertsBell() {
   const tripCount = travel?.total ?? 0;
   const reports = issues?.latest ?? [];
   const issueCount = issues?.total ?? 0;
-  const count = alertCount + tripCount + issueCount;
+  const waitingFaces = faces?.latest ?? [];
+  const faceCount = faces?.total ?? 0;
+  const count = alertCount + tripCount + issueCount + faceCount;
 
   return (
     <div ref={ref} className="relative">
@@ -88,6 +95,27 @@ export function AlertsBell() {
 
       {open && (
         <div className="fixed inset-x-3 top-16 z-40 overflow-hidden sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-[380px] rounded-[var(--radius-card)] border border-line bg-white shadow-xl">
+          {faceCount > 0 && (
+            <div className="border-b border-line bg-blue-50/60">
+              <div className="flex items-center justify-between px-4 pt-3">
+                <p className="text-[14px] font-semibold text-ink">Face photos to approve</p>
+                <span className="text-[12.5px] text-muted">{faceCount} waiting</span>
+              </div>
+              <ul>
+                {waitingFaces.map((f) => (
+                  <li key={f.id}>
+                    <Link href="/face-approvals" onClick={() => setOpen(false)} className="flex gap-3 px-4 py-2.5 hover:bg-porcelain">
+                      <ScanFace size={15} className="mt-0.5 shrink-0 text-primary" aria-hidden />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-semibold text-ink">{f.user.fullName}</span>
+                        <span className="block truncate text-[12.5px] text-muted">Can&apos;t check in until approved · {fmtDateTime(f.submittedAt)}</span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {tripCount > 0 && (
             <div className="border-b border-line bg-purple-50/60">
               <div className="flex items-center justify-between px-4 pt-3">

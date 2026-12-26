@@ -1,17 +1,16 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router, useLocalSearchParams } from 'expo-router';
-import { CameraOff, CircleCheck, CloudOff, RefreshCcw, ScanFace, ShieldAlert, UserRound, X } from 'lucide-react-native';
+import { CameraOff, CircleCheck, RefreshCcw, ScanFace, ShieldAlert, UserRound, WifiOff, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Txt } from '@/components/ui';
-import { punchDoneTitles, punchTitles } from '@/constants/labels';
+import { punchDoneTitles, punchNouns, punchTitles } from '@/constants/labels';
 import { MAX_CONTENT_WIDTH, colors, radius } from '@/constants/theme';
 import { punch } from '@/lib/api/endpoints';
 import { errorMessage, toApiError } from '@/lib/api/errors';
 import { refreshAttendance } from '@/lib/api/queries';
-import { useOfflineQueue } from '@/lib/attendance/offline-queue';
 import { prepareSelfie, sampleSelfie } from '@/lib/attendance/selfie';
 import { isDevSimulator } from '@/lib/device/integrity';
 import { fmtMinutes, fmtTime } from '@/lib/format';
@@ -23,8 +22,7 @@ type Step =
   | { kind: 'review'; uri: string | null }
   | { kind: 'sending'; uri: string | null }
   | { kind: 'done'; result: PunchResult }
-  | { kind: 'queued' }
-  | { kind: 'blocked'; message: string };
+  | { kind: 'blocked'; message: string; noInternet?: boolean };
 
 /** M7: front camera, capture, retake, confirm; then the punch result (success or the blocked reason). */
 export default function SelfieScreen() {
@@ -37,6 +35,8 @@ export default function SelfieScreen() {
   const [available, setAvailable] = useState<boolean | null>(Platform.OS === 'web' ? null : !isDevSimulator);
   const [step, setStep] = useState<Step>({ kind: 'camera' });
   const camera = useRef<CameraView>(null);
+  /** Key of a punch whose answer never arrived. The retry sends it again, so a punch the server did save is not refused. */
+  const unanswered = useRef<string | null>(null);
 
   useEffect(() => {
     if (Platform.OS !== 'web') return;
@@ -64,17 +64,30 @@ export default function SelfieScreen() {
     } catch {
       return setStep({ kind: 'blocked', message: 'Could not read your location. Turn on Location and try again.' });
     }
-    const selfie = uri ? await prepareSelfie(uri) : await sampleSelfie();
+    let selfie;
+    try {
+      selfie = uri ? await prepareSelfie(uri) : await sampleSelfie();
+    } catch {
+      return setStep({ kind: 'blocked', message: 'The photo could not be used. Take it again.' });
+    }
+    const retryKey = unanswered.current;
+    if (retryKey) fix = { ...fix, idempotency_key: retryKey };
     try {
       const result = await punch(type, fix, selfie);
+      unanswered.current = null;
       refreshAttendance();
       setStep({ kind: 'done', result });
     } catch (e) {
       const err = toApiError(e);
-      // OFF-01: no internet. Check-in and check-out wait on the phone; breaks need the server.
-      if (err.code === 'NETWORK_ERROR' && (type === 'CHECK_IN' || type === 'CHECK_OUT')) {
-        await useOfflineQueue.getState().add(type, fix, selfie);
-        return setStep({ kind: 'queued' });
+      refreshAttendance();
+      // Attendance is only marked with the server's answer: nothing is saved on the phone to send later.
+      if (err.code === 'NETWORK_ERROR') {
+        unanswered.current = fix.idempotency_key;
+        return setStep({ kind: 'blocked', noInternet: true, message: `Your ${punchNouns[type]} is not confirmed. Connect to the internet and try again.` });
+      }
+      unanswered.current = null;
+      if (retryKey && err.code === 'CONFLICT') {
+        return setStep({ kind: 'blocked', message: `Your ${punchNouns[type]} may already be marked. Check Home before trying again.` });
       }
       // Blocked punches (422) carry the reason the employee should see, for example the BRD 10.4 face messages.
       setStep({ kind: 'blocked', message: errorMessage(err) });
@@ -113,19 +126,11 @@ export default function SelfieScreen() {
               .join(' ')}
             action={<Button title="Back to home" size="lg" variant="success" onPress={close} style={{ alignSelf: 'stretch' }} />}
           />
-        ) : step.kind === 'queued' ? (
-          <Result
-            tone="blue"
-            icon={<CloudOff size={44} color={colors.primary} />}
-            title="Saved offline"
-            text={`No internet right now. Your ${type === 'CHECK_IN' ? 'check-in' : 'check-out'} is saved on this phone with your location and selfie, and will be sent as soon as you are online.`}
-            action={<Button title="Back to home" size="lg" onPress={close} style={{ alignSelf: 'stretch' }} />}
-          />
         ) : step.kind === 'blocked' ? (
           <Result
             tone="red"
-            icon={<ShieldAlert size={44} color={colors.danger} />}
-            title="Punch blocked"
+            icon={step.noInternet ? <WifiOff size={44} color={colors.danger} /> : <ShieldAlert size={44} color={colors.danger} />}
+            title={step.noInternet ? 'No internet connection' : 'Punch blocked'}
             text={step.message}
             action={
               <View style={{ alignSelf: 'stretch', gap: 10 }}>
@@ -213,8 +218,8 @@ export default function SelfieScreen() {
   );
 }
 
-function Result({ tone, icon, title, text, action }: { tone: 'green' | 'red' | 'blue'; icon: React.ReactNode; title: string; text: string; action: React.ReactNode }) {
-  const bg = tone === 'green' ? colors.successSoft : tone === 'red' ? colors.dangerSoft : colors.primarySoft;
+function Result({ tone, icon, title, text, action }: { tone: 'green' | 'red'; icon: React.ReactNode; title: string; text: string; action: React.ReactNode }) {
+  const bg = tone === 'green' ? colors.successSoft : colors.dangerSoft;
   return (
     <View style={styles.result}>
       <View style={[styles.resultIcon, { backgroundColor: bg }]}>{icon}</View>

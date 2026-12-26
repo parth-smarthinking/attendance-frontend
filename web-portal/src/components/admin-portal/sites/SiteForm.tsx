@@ -429,7 +429,7 @@ export function SiteForm({ site, justCreated = false }: { site?: Site; justCreat
             </div>
           )}
 
-          <Field label="Accuracy limit (m)" error={errors.accuracy} hint={`Leave blank to use the global limit (${GLOBAL_ACCURACY_M} m)`}>
+          <Field label="Accuracy limit (m)" error={errors.accuracy} hint={`For live tracking only; it doesn't block check-in. Leave blank to use the global limit (${GLOBAL_ACCURACY_M} m)`}>
             <Input type="number" min={5} max={500} value={accuracy} onChange={(e) => setAccuracy(e.target.value)} placeholder={`Global (${GLOBAL_ACCURACY_M} m)`} />
           </Field>
 

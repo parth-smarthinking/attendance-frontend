@@ -11,7 +11,7 @@ import { sendClientEvent } from '@/lib/api/endpoints';
 import { checkLocationOff } from '@/lib/location/ping-task';
 import { useAuthStore } from '@/stores/auth-store';
 
-type Block = 'off' | 'denied' | 'approximate' | null;
+type Block = 'off' | 'denied' | null;
 
 /** Screens that work without location: signing in, the first permission screen, the splash and blocked pages. */
 const FREE = new Set(['(auth)', '(gate)', 'blocked']);
@@ -19,7 +19,6 @@ const FREE = new Set(['(auth)', '(gate)', 'blocked']);
 async function blockOf(): Promise<Block> {
   const perm = await Location.getForegroundPermissionsAsync().catch(() => null);
   if (perm && perm.status !== 'granted') return 'denied';
-  if (perm?.android?.accuracy === 'coarse') return 'approximate';
   return (await Location.hasServicesEnabledAsync().catch(() => true)) ? null : 'off';
 }
 
@@ -39,7 +38,7 @@ async function askToTurnOn() {
 
 /**
  * The app does not work while location is off: this covers every screen of a signed-in employee until location is
- * on, allowed and precise. It brings up Android's "Turn on location" box when it appears and each time the user comes
+ * on and allowed. It brings up Android's "Turn on location" box when it appears and each time the user comes
  * back to the app (not when that box itself closes: saying "No thanks" leaves the lock screen up), and re-checks every
  * few seconds.
  */
@@ -85,10 +84,10 @@ export function LocationLock() {
 
   async function fix() {
     if (block === 'off') await askToTurnOn();
-    else if (block === 'denied') {
+    else {
       const res = await Location.requestForegroundPermissionsAsync().catch(() => null);
       if (!res || (res.status !== 'granted' && !res.canAskAgain)) await Linking.openSettings();
-    } else await Linking.openSettings();
+    }
     void check(false);
   }
 
@@ -97,7 +96,6 @@ export function LocationLock() {
   const text = {
     off: { title: 'Turn on location', body: 'This app works only with location on. Turn it on to continue.', button: 'Turn on location' },
     denied: { title: 'Allow location', body: 'This app works only when it may use your location. Choose "Allow all the time" or "While using the app".', button: 'Allow location' },
-    approximate: { title: 'Use precise location', body: 'Approximate location can be kilometres off. In Settings → Location, turn on "Use precise location".', button: 'Open settings' },
   }[block];
 
   return (

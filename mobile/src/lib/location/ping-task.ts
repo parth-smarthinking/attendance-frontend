@@ -41,10 +41,10 @@ const OFF_NOTICE = 'location-off';
 const intervalMs = async () => Number((await SecureStore.getItemAsync(INTERVAL_KEY)) ?? 3) * 60_000;
 const lastAt = async () => Number((await SecureStore.getItemAsync(LAST_KEY)) ?? 0);
 
-/** Location can be read: allowed for this app (precise) and switched on in the phone. */
+/** Location can be read: allowed for this app and switched on in the phone. */
 export async function locationUsable() {
   const perm = await Location.getForegroundPermissionsAsync().catch(() => null);
-  if (perm?.status !== 'granted' || perm.android?.accuracy === 'coarse') return false;
+  if (perm?.status !== 'granted') return false;
   return Location.hasServicesEnabledAsync().catch(() => true);
 }
 
@@ -85,7 +85,7 @@ export async function checkLocationOff() {
   if (await locationUsable()) return clearLocationReminder();
   await remindLocationOff();
   if (Date.now() - (await lastAt()) >= (await intervalMs()) - 30_000) {
-    // Off in the phone, not allowed for the app, or only approximate: no usable position either way.
+    // Off in the phone or not allowed for the app: no usable position either way.
     await record({ is_mocked: false, location_enabled: false, captured_at: new Date().toISOString() });
   }
 }

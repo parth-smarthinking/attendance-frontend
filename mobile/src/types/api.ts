@@ -38,6 +38,9 @@ export type ErrorCode =
   | 'SELFIE_INVALID'
   | 'OFFLINE_TOO_OLD'
   | 'FACE_MISMATCH'
+  | 'FACE_NOT_VERIFIED'
+  | 'FACE_NOT_CLEAR'
+  | 'FACE_CHALLENGE_EXPIRED'
   | 'LIVENESS_FAILED'
   | 'RATE_LIMITED'
   | 'SERVICE_UNAVAILABLE'
@@ -91,6 +94,28 @@ export interface AuthTokens {
 export interface OtpSendResponse {
   expires_in: number;
   resend_after: number;
+}
+
+/** One guided photo. Left and right are the person's own. */
+export type FaceStep = 'CENTER' | 'LEFT' | 'RIGHT';
+
+/** The photos to take, in this order. A refused photo can be taken again with the same challenge. */
+export interface FaceChallenge {
+  challenge_id: string;
+  steps: FaceStep[];
+  expires_in: number;
+}
+
+/** POST /auth/face/start: OTP = no face step needed on this phone. */
+export type FaceStart = { step: 'OTP' } | ({ step: 'FACE' } & FaceChallenge);
+
+/** Only an ACTIVE (approved) face can check in while `required`. */
+export interface FaceVerification {
+  required: boolean;
+  status: 'NOT_ENROLLED' | 'PENDING' | 'ACTIVE' | 'REJECTED' | 'RESET';
+  can_submit: boolean;
+  /** why an admin rejected the photos */
+  remark: string | null;
 }
 
 export interface OtpVerifyResponse extends AuthTokens {
@@ -179,9 +204,11 @@ export interface Today {
   };
   app: MobileConfig;
   device_status: DeviceStatus | null;
+  /** Missing on servers from before face verification. */
+  face_verification?: FaceVerification;
 }
 
-/** Fields of one punch (multipart for live punches, JSON items for offline sync). */
+/** Fields of one punch (multipart). */
 export interface PunchFix {
   idempotency_key: string;
   latitude: number;
@@ -207,14 +234,6 @@ export interface PunchResult {
   late_minutes: number;
   early_exit_minutes: number;
   worked_minutes: number | null;
-  is_offline?: boolean;
-}
-
-export interface SyncResultItem {
-  index: number;
-  idempotency_key?: string;
-  data?: PunchResult;
-  error?: ApiErrorBody['error'];
 }
 
 export interface MonthDay {
