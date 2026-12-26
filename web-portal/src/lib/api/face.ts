@@ -2,14 +2,14 @@
  * Face enrolment payloads (Phase 3, BRD 10.3 FACE-01). Used by the Face tab on the user detail page.
  * Admin and Super Admin.
  *
- * The server never keeps the 3 reference photos: it checks them (exactly one face, a live person,
- * the same person in all 3), stores only an encrypted face signature, and discards the images.
+ * The server checks the 3 photos (exactly one face, a live person, the same person in all 3) and keeps them
+ * with an encrypted face signature. They are deleted when the face is rejected or reset.
  */
 
 import type { Id, IsoDateTime } from "./common";
 
-/** RESET = the profile was deleted; NOT_ENROLLED = there never was one. */
-export type FaceProfileStatusDto = "NOT_ENROLLED" | "PENDING" | "ACTIVE" | "RESET";
+/** PENDING / REJECTED: photos the employee sent. RESET = the profile was deleted; NOT_ENROLLED = there never was one. */
+export type FaceProfileStatusDto = "NOT_ENROLLED" | "PENDING" | "ACTIVE" | "REJECTED" | "RESET";
 
 /* ---------- GET /users/:id/face  (response { data }) ---------- */
 
@@ -20,6 +20,8 @@ export interface FaceProfileDto {
   enrolled_by: Id | null;
   enrolled_at: IsoDateTime | null;
   updated_at: IsoDateTime | null;
+  /** Why an admin rejected the photos. Missing on older servers. */
+  remark?: string | null;
 }
 
 /* ---------- POST /users/:id/face/enrol  (response { data }) ---------- */
@@ -39,3 +41,26 @@ export interface FaceResetRequest {
   reason?: string;
 }
 export type FaceResetResponse = FaceProfileDto;
+
+/* ---------- Guided photos from the employee: /auth/face/*, /me/face ---------- */
+
+/** One photo each. Left and right are the person's own. */
+export type FaceStep = "CENTER" | "LEFT" | "RIGHT";
+
+/** The photos to take, in this order. A refused photo can be taken again with the same challenge. */
+export interface FaceChallengeDto {
+  challenge_id: Id;
+  steps: FaceStep[];
+  expires_in: number;
+}
+
+/** POST /auth/face/start: OTP = no face step needed in this browser. */
+export type FaceStartDto = { step: "OTP" } | ({ step: "FACE" } & FaceChallengeDto);
+
+/** Only an ACTIVE (approved) face can check in while `required`. */
+export interface FaceVerificationStatusDto {
+  required: boolean;
+  status: FaceProfileStatusDto;
+  can_submit: boolean;
+  remark: string | null;
+}

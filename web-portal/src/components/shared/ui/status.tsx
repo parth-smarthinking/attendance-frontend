@@ -120,6 +120,7 @@ export const FACE_STATUS_META: Record<FaceProfileStatus, { label: string; tone: 
   NOT_ENROLLED: { label: "Not enrolled", tone: "grey" },
   ENROLLED: { label: "Enrolled", tone: "green" },
   PENDING: { label: "Waiting for approval", tone: "amber" },
+  REJECTED: { label: "Rejected", tone: "red" },
 };
 export function FaceStatusBadge({ status }: { status: FaceProfileStatus }) {
   const m = FACE_STATUS_META[status];

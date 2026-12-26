@@ -10,10 +10,10 @@ import type { LatLng, PunchFix, SiteGeofence, Today } from '@/types/api';
 /** What the location banner on Home shows (LOC-02 / LOC-10). */
 export type Presence =
   | { kind: 'checking' }
-  | { kind: 'denied'; approximate?: boolean }
+  | { kind: 'denied' }
   | { kind: 'off' }
   | { kind: 'mocked' }
-  | { kind: 'weak'; accuracy: number; limit: number }
+  | { kind: 'no-fix' }
   | { kind: 'outside'; site: string; distance: number; accuracy: number }
   | { kind: 'inside'; site: string; siteId: string; accuracy: number; travel?: boolean }
   | { kind: 'no-site' };
@@ -74,8 +74,7 @@ export function evaluate(loc: Location.LocationObject, today: Today): Presence {
   const accuracy = Math.round(loc.coords.accuracy ?? 9999);
   const ranked = places.map((s) => ({ s, d: distanceOutside(p, s) })).sort((a, b) => a.d - b.d);
   const near = ranked[0];
-  const limit = near.s.max_accuracy_m ?? today.limits.max_accuracy_m;
-  if (accuracy > limit) return { kind: 'weak', accuracy, limit };
+  // Only the position decides: GPS accuracy is shown but never blocks.
   if (near.d > 0) return { kind: 'outside', site: near.s.name, distance: Math.round(near.d), accuracy };
   return { kind: 'inside', site: near.s.name, siteId: near.s.id, accuracy, travel: trip.has(near.s.id) };
 }
@@ -101,8 +100,6 @@ export function usePresence(today: Today | undefined) {
       const perm = await Location.getForegroundPermissionsAsync();
       if (cancelled) return;
       if (perm.status !== 'granted') return setPresence({ kind: 'denied' });
-      // Android "Approximate" grants give a fix that can be km off: geofencing needs "Precise".
-      if (perm.android?.accuracy === 'coarse') return setPresence({ kind: 'denied', approximate: true });
       const prompt = mayPrompt.current;
       mayPrompt.current = false;
       if (!(await Location.hasServicesEnabledAsync())) {
@@ -127,7 +124,7 @@ export function usePresence(today: Today | undefined) {
     start().catch(async () => {
       if (cancelled) return;
       const on = await Location.hasServicesEnabledAsync().catch(() => false);
-      if (!cancelled) setPresence(on ? { kind: 'weak', accuracy: 9999, limit: todayRef.current?.limits.max_accuracy_m ?? 50 } : { kind: 'off' });
+      if (!cancelled) setPresence(on ? { kind: 'no-fix' } : { kind: 'off' });
     });
     // Coming back to the app (for example from Settings) re-checks everything.
     const appState = AppState.addEventListener('change', (s) => s === 'active' && setRun((n) => n + 1));
@@ -144,7 +141,7 @@ export function usePresence(today: Today | undefined) {
     if (!blocked) return;
     const tick = setInterval(async () => {
       const perm = await Location.getForegroundPermissionsAsync().catch(() => null);
-      const ok = perm?.status === 'granted' && perm.android?.accuracy !== 'coarse' && (await Location.hasServicesEnabledAsync().catch(() => false));
+      const ok = perm?.status === 'granted' && (await Location.hasServicesEnabledAsync().catch(() => false));
       if (ok) setRun((n) => n + 1);
     }, 3_000);
     return () => clearInterval(tick);

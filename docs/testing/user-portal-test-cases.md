@@ -35,7 +35,7 @@ The browser pane has no GPS or camera, so location and the selfie are simulated 
 | UP-01 | Punch | Check in inside the site with a selfie | 201; punch + attendance day + selfie stored; Home shows time || Pass. TEST001 Head Office and TEST002 Pune Warehouse; punch, day and selfie stored |
 | UP-02 | Punch | Check in again | Refused (already checked in) || Pass. ALREADY_CHECKED_IN |
 | UP-03 | Punch | Check in outside the site | Refused with "outside your site"; blocked attempt saved || Pass. OUTSIDE_GEOFENCE, blocked attempt saved |
-| UP-04 | Punch | Poor GPS accuracy (> limit) | Refused; blocked attempt saved || Pass. LOW_ACCURACY |
+| UP-04 | Punch | Poor GPS accuracy, position inside the site | Accepted; accuracy saved with the punch || Not re-run since the rule changed |
 | UP-05 | Punch | Old GPS fix (> 30 s) | Refused || Pass. STALE_LOCATION |
 | UP-06 | Punch | Location permission denied | Button off; client event saved as blocked attempt || Pass. CLIENT PERMISSION_DENIED blocked attempt saved |
 | UP-07 | Punch | Retake selfie / cancel | Works, nothing sent on cancel || Pass |

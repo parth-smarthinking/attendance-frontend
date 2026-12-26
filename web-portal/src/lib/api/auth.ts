@@ -8,6 +8,7 @@ import type { DeviceStatus, Id, IsoDateTime, Role } from "./common";
 
 export interface LoginRequest {
   email: string;
+  /** Encrypted (a JWE, see password-crypto.ts) when a public key is configured, otherwise plain. */
   password: string;
 }
 

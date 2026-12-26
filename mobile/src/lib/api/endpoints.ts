@@ -22,7 +22,6 @@ import type {
   PunchType,
   RegType,
   Regularization,
-  SyncResultItem,
   Today,
   TravelRequest,
   NewTravelDestination,
@@ -77,14 +76,6 @@ export function punch(type: PunchType, fix: PunchFix, selfie: UploadFile) {
   for (const [k, v] of Object.entries(fix)) if (v !== undefined) form.append(k, String(v));
   appendFile(form, 'selfie', selfie);
   return data<PunchResult>(api.post(PUNCH_PATH[type], form, multipart));
-}
-
-/** POST /attendance/sync: queued offline check-ins / check-outs, selfie_<index> per item. */
-export function syncPunches(items: (PunchFix & { punch_type: 'CHECK_IN' | 'CHECK_OUT' })[], selfies: UploadFile[]) {
-  const form = new FormData();
-  form.append('punches', JSON.stringify(items));
-  selfies.forEach((f, i) => appendFile(form, `selfie_${i}`, f));
-  return data<SyncResultItem[]>(api.post('/attendance/sync', form, multipart));
 }
 
 export const sendClientEvent = (body: { event: ClientEvent; attempt_type: 'CHECK_IN' | 'CHECK_OUT'; device_time: string; details?: Record<string, unknown> }) =>

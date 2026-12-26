@@ -403,9 +403,9 @@ export interface Regularization {
 
 /* ---------- Face enrolment (Phase 3) ---------- */
 
-/** PENDING = photos captured, waiting for approval (not used by the portal's own enrolment). */
-export type FaceProfileStatus = "NOT_ENROLLED" | "PENDING" | "ENROLLED";
-/** The 3 reference photos, in enrolment order. */
+/** PENDING = photos the employee sent, waiting for approval; REJECTED = they must send new ones. */
+export type FaceProfileStatus = "NOT_ENROLLED" | "PENDING" | "ENROLLED" | "REJECTED";
+/** The 3 reference photos, in enrolment order. All look straight ahead. */
 export type FacePose = "FRONT" | "LEFT" | "RIGHT";
 
 export interface FaceProfile {
@@ -419,6 +419,8 @@ export interface FaceProfile {
   /** Last change (enrol, re-enrol or reset). */
   updatedAt: string | null;
   modelVersion: string | null;
+  /** Why the photos were rejected. */
+  remark: string | null;
 }
 
 /* ---------- Analytics (Phase 3, W22) ---------- */

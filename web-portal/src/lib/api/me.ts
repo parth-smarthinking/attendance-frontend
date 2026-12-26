@@ -3,6 +3,7 @@
  * under /me. Same contract as the mobile app; the web client sends platform "WEB".
  */
 
+import type { FaceVerificationStatusDto } from "./face";
 import type {
   AttendanceStatus,
   DeviceStatus,
@@ -66,6 +67,8 @@ export interface MeTodayResponse {
   app?: { min_app_version: string; privacy_policy_version: string; privacy_policy_url: string | null };
   /** null when the session has no registered device. */
   device_status: DeviceStatus | null;
+  /** Missing on servers from before face verification. */
+  face_verification?: FaceVerificationStatusDto;
 }
 
 /* ---------- POST /attendance/check-in | /attendance/check-out  (multipart, M7) ---------- */

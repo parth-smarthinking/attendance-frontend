@@ -462,12 +462,13 @@ export const istClock = (iso: string | null | undefined) => (iso ? istClockFmt.f
 
 export const fromFaceProfile = (f: FaceProfileDto, userId: string): FaceProfile => ({
   userId,
-  status: f.status === "ACTIVE" ? "ENROLLED" : f.status === "PENDING" ? "PENDING" : "NOT_ENROLLED",
+  status: f.status === "ACTIVE" ? "ENROLLED" : f.status === "PENDING" || f.status === "REJECTED" ? f.status : "NOT_ENROLLED",
   wasReset: f.status === "RESET",
   enrolledAt: f.status === "RESET" ? null : f.enrolled_at,
   enrolledById: f.status === "RESET" ? null : f.enrolled_by,
   updatedAt: f.updated_at,
   modelVersion: f.model_version,
+  remark: f.remark ?? null,
 });
 
 export const fromAnalyticsOverview = (a: AnalyticsOverviewDto): AnalyticsOverview => ({

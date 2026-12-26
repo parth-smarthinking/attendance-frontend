@@ -68,7 +68,7 @@ export default function SplashScreen() {
     } catch (e) {
       const err = toApiError(e);
       if (err.code === 'APP_UPDATE_REQUIRED') return router.replace({ pathname: '/blocked', params: { reason: 'update' } });
-      // No internet: open Home with what we have, so offline punches still work (OFF-01).
+      // No internet: open Home with what we have, so a checked-in employee's location readings go on.
       if (err.code === 'NETWORK_ERROR' && useAuthStore.getState().accessToken) {
         await restoreToday();
         return router.replace('/home');

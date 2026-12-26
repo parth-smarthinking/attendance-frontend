@@ -1,13 +1,12 @@
-import * as Network from 'expo-network';
 import { Redirect, Tabs } from 'expo-router';
 import { CalendarDays, ClipboardList, LayoutDashboard, type LucideIcon, UserRound } from 'lucide-react-native';
 import { useEffect } from 'react';
-import { AppState, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, fonts } from '@/constants/theme';
 import { useMe, useToday } from '@/lib/api/queries';
-import { useOfflineQueue } from '@/lib/attendance/offline-queue';
+import { removeOfflinePunches } from '@/lib/attendance/offline-cleanup';
 import { usePingTracking } from '@/lib/location/ping-task';
 import { usePushRegistration } from '@/lib/notifications/push';
 import { useAuthStore } from '@/stores/auth-store';
@@ -23,26 +22,10 @@ function icon(Icon: LucideIcon) {
   return TabIcon;
 }
 
-/** OFF-02: send queued offline punches when the phone is back online, and whenever the app comes to the front. */
-function useOfflineSync() {
-  useEffect(() => {
-    const q = useOfflineQueue.getState();
-    void q.load().then(() => q.sync().catch(() => undefined));
-    const net = Network.addNetworkStateListener((s) => {
-      if (s.isConnected && s.isInternetReachable !== false) void useOfflineQueue.getState().sync().catch(() => undefined);
-    });
-    const app = AppState.addEventListener('change', (s) => s === 'active' && void useOfflineQueue.getState().sync().catch(() => undefined));
-    return () => {
-      net.remove();
-      app.remove();
-    };
-  }, []);
-}
-
 /** Bottom tabs, as on the web portal's phone layout. */
 export default function TabsLayout() {
   usePushRegistration();
-  useOfflineSync();
+  useEffect(() => void removeOfflinePunches(), []);
   useMe();
   usePingTracking(useToday().data);
   const insets = useSafeAreaInsets();

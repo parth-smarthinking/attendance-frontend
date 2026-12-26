@@ -33,6 +33,7 @@ export default function RootLayout() {
           <Stack.Screen name="(gate)" />
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="selfie" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
+          <Stack.Screen name="face" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
           <Stack.Screen name="notifications" />
           <Stack.Screen name="leave/apply" options={{ presentation: 'modal' }} />
           <Stack.Screen name="regularization/new" options={{ presentation: 'modal' }} />

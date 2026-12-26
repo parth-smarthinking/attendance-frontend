@@ -1,15 +1,18 @@
 "use client";
 
 import {
+  ApiError,
   createApiClient,
   toTokenPair,
   type AuthSession,
   type AuthUser,
+  type LoginRequest,
   type LoginResponse,
   type LoginOtpResponse,
   type MeResponse,
   type TokenPair,
 } from "@/lib/api";
+import { encryptPassword } from "@/lib/api/password-crypto";
 import { createStore } from "@/lib/local-store";
 import type { Role } from "@/lib/types";
 
@@ -37,9 +40,25 @@ export const adminApi = createApiClient({
   onSessionEnded: () => adminSessionStore.set(null),
 });
 
+/** The backend's RSA public key. Not a secret. Empty = the backend can't decrypt yet, so the password goes as is. */
+const LOGIN_PUBLIC_KEY = process.env.NEXT_PUBLIC_LOGIN_PUBLIC_KEY;
+
+/** With a key set, the password is only ever sent encrypted: if that fails, sign-in stops. */
+async function loginBody(email: string, password: string): Promise<LoginRequest> {
+  if (!LOGIN_PUBLIC_KEY) return { email, password };
+  try {
+    return { email, password: await encryptPassword(password, LOGIN_PUBLIC_KEY) };
+  } catch {
+    throw new ApiError(
+      "INTERNAL_ERROR",
+      window.isSecureContext ? "Couldn't protect your password, so it wasn't sent. Contact your administrator." : "Open this page over HTTPS to sign in.",
+    );
+  }
+}
+
 /** Step 1: email + password. Returns an MFA challenge when the user has the OTP step on. */
-export function passwordLogin(email: string, password: string) {
-  return adminApi.post<LoginResponse>("/auth/login", { email: email.trim(), password }, { auth: false });
+export async function passwordLogin(email: string, password: string) {
+  return adminApi.post<LoginResponse>("/auth/login", await loginBody(email.trim(), password), { auth: false });
 }
 
 /** Step 2 (only with MFA): the 6-digit code sent to the user's mobile. */

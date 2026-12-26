@@ -435,6 +435,9 @@ const BLOCK_META: Record<string, { title: string; icon: React.ReactNode; tip?: s
   NOT_CHECKED_IN: { title: "Not checked in", icon: <TriangleAlert size={30} /> },
   SELFIE_REQUIRED: { title: "Selfie required", icon: <UserRoundX size={30} />, retake: true },
   SELFIE_INVALID: { title: "Selfie couldn't be read", icon: <UserRoundX size={30} />, retake: true },
+  FACE_MISMATCH: { title: "Face didn't match", icon: <UserRoundX size={30} />, tip: "Look straight at the camera in good light and try again.", retake: true },
+  FACE_NOT_CLEAR: { title: "Face isn't clear", icon: <UserRoundX size={30} />, tip: "Keep your whole face in the photo, in good light.", retake: true },
+  FACE_NOT_VERIFIED: { title: "Face not approved yet", icon: <UserRoundX size={30} />, tip: "Your home page shows what to do next." },
   UNAUTHORIZED: { title: "Session ended", icon: <ShieldAlert size={30} />, tip: "Please sign in again." },
 };
 

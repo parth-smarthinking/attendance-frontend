@@ -1,11 +1,12 @@
 import { useNetworkState } from 'expo-network';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { CalendarCheck2, CalendarClock, Camera, ChevronRight, CloudOff, Coffee, LifeBuoy, LogIn, LogOut, MapPin, PartyPopper, Plane, Timer, TriangleAlert, X } from 'lucide-react-native';
+import { CalendarCheck2, CalendarClock, Camera, ChevronRight, Coffee, LifeBuoy, LogIn, LogOut, MapPin, PartyPopper, Plane, Timer, WifiOff } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { AppHeader } from '@/components/app/AppHeader';
+import { FaceCard } from '@/components/app/FaceCard';
 import { LocationBanner } from '@/components/app/LocationBanner';
 import { Badge, Button, Card, CardHeader, Grid2, KpiCard, Screen, StatusBadge, Txt } from '@/components/ui';
 import { MAX_CONTENT_WIDTH, colors, radius } from '@/constants/theme';
@@ -14,7 +15,6 @@ import { usePullRefresh } from '@/hooks/use-pull-refresh';
 import { sendClientEvent } from '@/lib/api/endpoints';
 import { errorMessage } from '@/lib/api/errors';
 import { useMonth, useToday, useTravelRequests } from '@/lib/api/queries';
-import { useOfflineQueue } from '@/lib/attendance/offline-queue';
 import { fmtDate, fmtHm, fmtLongDate, fmtMinutes, fmtTime, fmtWeekday, greeting, todayYmd } from '@/lib/format';
 import { usePresence } from '@/lib/location/presence';
 import { useAuthStore } from '@/stores/auth-store';
@@ -32,30 +32,23 @@ export default function HomeScreen() {
     .filter((t) => t.end_date >= date && (t.status === 'PENDING' || (t.status === 'APPROVED' && t.start_date > date)))
     .sort((a, b) => a.start_date.localeCompare(b.start_date))[0];
   const name = useAuthStore((s) => s.user?.full_name ?? '');
-  const queued = useOfflineQueue((s) => s.items);
-  const syncing = useOfflineQueue((s) => s.syncing);
-  const lastFailed = useOfflineQueue((s) => s.lastFailed);
   const net = useNetworkState();
   const offline = net.isConnected === false || net.isInternetReachable === false;
   const { presence, retry } = usePresence(today);
   const now = useNow(15_000);
   const [hint, setHint] = useState<string | null>(null);
-  const [syncMsg, setSyncMsg] = useState<string | null>(null);
   const { width } = useWindowDimensions();
 
-  // Punches queued offline today count until the server has them (OFF-01).
-  const qIn = queued.find((p) => p.punch_type === 'CHECK_IN' && p.location_time.slice(0, 10) <= date);
-  // The newest queued punch decides the state until the server has it. Several sessions a day are allowed:
-  // after a check-out the employee may check in again while today's check-in window is open.
-  const lastQ = queued[queued.length - 1];
-  const checkedIn = lastQ ? lastQ.punch_type === 'CHECK_IN' : today?.state === 'CHECKED_IN';
-  const checkedOut = !checkedIn && (today?.state === 'CHECKED_OUT' || lastQ?.punch_type === 'CHECK_OUT');
-  const canCheckInAgain = checkedOut && (lastQ?.punch_type === 'CHECK_OUT' || !!today?.can_check_in_again);
+  // Several sessions a day are allowed: after a check-out the employee may check in again while today's check-in
+  // window is open.
+  const checkedIn = today?.state === 'CHECKED_IN';
+  const checkedOut = today?.state === 'CHECKED_OUT';
+  const canCheckInAgain = checkedOut && !!today?.can_check_in_again;
   const done = checkedOut && !canCheckInAgain;
-  const checkInAt = today?.check_in_at ?? qIn?.location_time ?? null;
-  const checkOutAt = checkedIn ? null : ((lastQ?.punch_type === 'CHECK_OUT' ? lastQ.location_time : today?.check_out_at) ?? null);
+  const checkInAt = today?.check_in_at ?? null;
+  const checkOutAt = checkedIn ? null : (today?.check_out_at ?? null);
   // the current session's check-in (several sessions a day)
-  const sessionInAt = (lastQ?.punch_type === 'CHECK_IN' ? lastQ.location_time : today?.sessions?.at(-1)?.check_in_at) ?? checkInAt;
+  const sessionInAt = today?.sessions?.at(-1)?.check_in_at ?? checkInAt;
   const sessions = today?.sessions?.length ?? 0;
   const onBreak = checkedIn && !!today?.on_break;
   const onLeave = today?.state === 'ON_LEAVE';
@@ -63,7 +56,12 @@ export default function HomeScreen() {
   const breakMin = today?.break_minutes ?? 0;
   const awayMin = today?.away_minutes ?? 0;
   const worked = checkedIn && checkInAt ? Math.max(today?.worked_minutes ?? 0, Math.round((now - +new Date(checkInAt)) / 60_000) - breakMin - awayMin) : (today?.worked_minutes ?? 0);
-  const canPunch = presence.kind === 'inside';
+  const tracked = useAuthStore((s) => s.me?.is_attendance_tracked ?? true);
+  // Without an approved face the server refuses every punch.
+  const face = tracked && today?.face_verification?.required && today.face_verification.status !== 'ACTIVE' ? today.face_verification : null;
+  // Only a phone with no connection at all is stopped here: some office networks look "unreachable" but do work.
+  const noNetwork = net.isConnected === false;
+  const canPunch = presence.kind === 'inside' && !face && !noNetwork;
   const shift = today?.shift;
   const month = monthQ.data;
   const recent = [...(month?.days ?? [])].filter((d) => d.date < date).reverse().slice(0, 5);
@@ -71,6 +69,8 @@ export default function HomeScreen() {
   const size = Math.round(Math.min(184, Math.max(148, Math.min(width, MAX_CONTENT_WIDTH) * 0.46)));
 
   function blockedHint() {
+    if (noNetwork) return `Connect to the internet to ${checkedIn ? 'check out' : 'check in'}.`;
+    if (face) return face.status === 'PENDING' ? 'You can check in after an admin approves your face photos.' : 'Verify your face first.';
     switch (presence.kind) {
       case 'off':
         return 'Turn on location to mark attendance.';
@@ -80,8 +80,6 @@ export default function HomeScreen() {
         return 'Turn off the fake-location app to mark attendance.';
       case 'outside':
         return `You need to be inside ${presence.site} to ${checkedIn ? 'check out' : 'check in'}.`;
-      case 'weak':
-        return 'Waiting for a stronger GPS signal.';
       case 'no-site':
         return 'You have no work site assigned yet.';
       default:
@@ -94,7 +92,7 @@ export default function HomeScreen() {
     if (!canPunch) {
       setHint(blockedHint());
       // LOC-08: tell the server about attempts the phone stops before any GPS fix.
-      const event = presence.kind === 'off' ? 'LOCATION_OFF' : presence.kind === 'denied' ? 'PERMISSION_DENIED' : presence.kind === 'mocked' ? 'MOCK_LOCATION' : null;
+      const event = face ? null : presence.kind === 'off' ? 'LOCATION_OFF' : presence.kind === 'denied' ? 'PERMISSION_DENIED' : presence.kind === 'mocked' ? 'MOCK_LOCATION' : null;
       if (event) sendClientEvent({ event, attempt_type: attempt, device_time: new Date().toISOString() }).catch(() => undefined);
       return;
     }
@@ -104,19 +102,10 @@ export default function HomeScreen() {
 
   function onBreakPress() {
     if (offline) return setHint('Breaks need an internet connection.');
+    if (face) return setHint(blockedHint());
     if (!canPunch) return setHint('Breaks are marked from inside your site too.');
     setHint(null);
     router.push({ pathname: '/selfie', params: { type: onBreak ? 'BREAK_IN' : 'BREAK_OUT' } });
-  }
-
-  async function syncNow() {
-    setSyncMsg(null);
-    try {
-      const res = await useOfflineQueue.getState().sync();
-      if (!res) setSyncMsg('Still offline. They will be sent automatically.');
-    } catch (e) {
-      setSyncMsg(errorMessage(e));
-    }
   }
 
   const status = today?.status;
@@ -143,30 +132,13 @@ export default function HomeScreen() {
         {fmtLongDate(date)}
       </Txt>
 
-      {(queued.length > 0 || offline) && (
-        <Pressable onPress={() => void syncNow()} disabled={offline || syncing} style={styles.sync}>
-          <CloudOff size={18} color={colors.navy} />
-          <View style={{ flex: 1 }}>
-            <Txt size={13} weight="medium" color={colors.navy}>
-              {queued.length > 0 ? `${queued.length} punch${queued.length === 1 ? '' : 'es'} waiting to sync` : 'You are offline. Check-in and check-out will sync later.'}
-            </Txt>
-            {syncMsg && (
-              <Txt size={12} color={colors.muted} style={{ marginTop: 2 }}>
-                {syncMsg}
-              </Txt>
-            )}
-          </View>
-          {syncing ? (
-            <ActivityIndicator size="small" color={colors.primary} />
-          ) : (
-            queued.length > 0 &&
-            !offline && (
-              <Txt size={12.5} weight="semibold" color={colors.primary}>
-                Sync now
-              </Txt>
-            )
-          )}
-        </Pressable>
+      {offline && (
+        <View style={styles.offline}>
+          <WifiOff size={18} color={colors.navy} />
+          <Txt size={13} weight="medium" color={colors.navy} style={{ flex: 1 }}>
+            No internet connection. Connect to check in or check out.
+          </Txt>
+        </View>
       )}
 
       {today?.travel && (
@@ -210,25 +182,7 @@ export default function HomeScreen() {
         </Pressable>
       )}
 
-
-      {lastFailed.length > 0 && (
-        <View style={styles.failed}>
-          <TriangleAlert size={18} color={colors.dangerInk} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Txt size={13} weight="semibold" color={colors.dangerInk}>
-              {lastFailed.length === 1 ? 'An offline punch was not accepted' : `${lastFailed.length} offline punches were not accepted`}
-            </Txt>
-            {lastFailed.map((f, i) => (
-              <Txt key={i} size={12.5} color={colors.dangerInk}>
-                {f.punch_type === 'CHECK_OUT' ? 'Check-out' : 'Check-in'}: {f.message}
-              </Txt>
-            ))}
-          </View>
-          <Pressable onPress={() => useOfflineQueue.getState().clearFailed()} hitSlop={8} accessibilityLabel="Dismiss">
-            <X size={18} color={colors.dangerInk} />
-          </Pressable>
-        </View>
-      )}
+      {face && <FaceCard face={face} />}
 
       {/* Mark attendance */}
       <Card padded={false}>
@@ -354,7 +308,7 @@ export default function HomeScreen() {
                           : "You haven't checked in yet"}
                     </Txt>
                     <Txt size={13} color={hint ? colors.danger : colors.muted} style={{ marginTop: 4, textAlign: 'center', maxWidth: 300 }}>
-                      {hint ?? (canPunch ? `Tap the button to take your selfie and ${checkedIn ? 'check out' : 'check in'}.` : 'The button turns on when you are inside your site.')}
+                      {hint ?? (canPunch ? `Tap the button to take your selfie and ${checkedIn ? 'check out' : 'check in'}.` : noNetwork ? blockedHint() : 'The button turns on when you are inside your site.')}
                     </Txt>
                     {checkedIn && presence.kind === 'inside' && (
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 }}>
@@ -481,8 +435,7 @@ const styles = StyleSheet.create({
   tripPending: { backgroundColor: colors.warningSoft },
   report: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, marginTop: 4 },
   travelAsk: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, padding: 14, marginBottom: 12 },
-  sync: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#E3E9F3', borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 11, marginBottom: 12 },
-  failed: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: colors.dangerSoft, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 11, marginBottom: 12 },
+  offline: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#E3E9F3', borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 11, marginBottom: 12 },
   shift: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 12 },
   shiftIcon: { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center' },
   punch: { alignItems: 'center', justifyContent: 'center' },

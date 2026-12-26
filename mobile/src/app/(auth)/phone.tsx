@@ -8,10 +8,11 @@ import { Button, ErrorText, Txt } from '@/components/ui';
 import { colors, fonts } from '@/constants/theme';
 import { useFormError } from '@/hooks/use-form-error';
 import { sendOtp } from '@/lib/api/endpoints';
+import { startSignInFace } from '@/lib/api/face';
 import { signInPushToken } from '@/lib/notifications/push';
 import { errorMessage } from '@/lib/api/errors';
 
-/** M2: Login with mobile number (+91), then Send OTP. */
+/** M2: Login with mobile number (+91). The first sign-in on a phone asks for the face first, then the OTP. */
 export default function PhoneScreen() {
   const [digits, setDigits] = useState('');
   const [error, setError] = useFormError([digits]);
@@ -24,6 +25,11 @@ export default function PhoneScreen() {
     setError(null);
     setBusy(true);
     try {
+      const next = await startSignInFace(digits);
+      if (next.step === 'FACE') {
+        router.push({ pathname: '/verify-face', params: { phone: digits, challenge: next.challenge_id, steps: next.steps.join(',') } });
+        return;
+      }
       const res = await sendOtp(digits, await signInPushToken());
       router.push({ pathname: '/otp', params: { phone: digits, resend: String(res.resend_after) } });
     } catch (e) {
@@ -34,7 +40,7 @@ export default function PhoneScreen() {
   }
 
   return (
-    <AuthLayout footer={<Button title="Send OTP" size="lg" onPress={() => void send()} loading={busy} />}>
+    <AuthLayout footer={<Button title="Continue" size="lg" onPress={() => void send()} loading={busy} />}>
       <View style={{ marginTop: 56 }}>
         <Txt size={12} weight="semibold" color={colors.primary} style={{ letterSpacing: 1.4 }}>
           EMPLOYEE
@@ -43,7 +49,7 @@ export default function PhoneScreen() {
           Sign in
         </Txt>
         <Txt size={14} color={colors.muted} style={{ marginTop: 6 }}>
-          Enter your registered mobile number. We&apos;ll text you a 6-digit code.
+          Enter your registered mobile number. We&apos;ll send a 6-digit code as a notification.
         </Txt>
 
         <Txt size={13.5} weight="medium" style={{ marginTop: 40 }}>

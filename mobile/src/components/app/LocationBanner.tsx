@@ -22,11 +22,9 @@ export function LocationBanner({ presence: p, onRetry }: { presence: Presence; o
         <Banner
           tone="red"
           icon={<LocateOff size={20} color={TONES.red.fg} />}
-          title={p.approximate ? 'Precise location is off' : 'Location permission is off'}
+          title="Location permission is off"
           action={{ label: 'Settings', onPress: () => void Linking.openSettings() }}>
-          {p.approximate
-            ? 'This app has only approximate location. In Settings → Permissions → Location, turn on “Use precise location”.'
-            : 'Allow location for this app (“While using the app”) to mark attendance.'}
+          Allow location for this app (“While using the app”) to mark attendance.
         </Banner>
       );
     case 'off':
@@ -47,16 +45,16 @@ export function LocationBanner({ presence: p, onRetry }: { presence: Presence; o
           You don&apos;t have a work site yet. Ask HR to assign one.
         </Banner>
       );
-    case 'weak':
+    case 'no-fix':
       return (
-        <Banner tone="amber" icon={<SignalLow size={20} color={TONES.amber.fg} />} title={`Weak GPS signal (±${p.accuracy} m)`}>
-          Needs ±{p.limit} m or better. Move near a window or step outside for a moment.
+        <Banner tone="amber" icon={<SignalLow size={20} color={TONES.amber.fg} />} title="Couldn't get your location" action={{ label: 'Retry', onPress: onRetry }}>
+          Your phone hasn&apos;t given a position yet. Tap Retry.
         </Banner>
       );
     case 'outside':
       return (
         <Banner tone="amber" icon={<Navigation size={20} color={TONES.amber.fg} />} title={`Outside site · ${m(p.distance)} away`}>
-          You are {m(p.distance)} from {p.site}. Go inside the site to mark attendance.
+          You are {m(p.distance)} from {p.site} (GPS accuracy ±{p.accuracy} m). Go inside the site to mark attendance.
         </Banner>
       );
     case 'inside':
