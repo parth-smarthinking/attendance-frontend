@@ -19,7 +19,7 @@ const nextConfig: NextConfig = {
   // Browser calls go to /api/v1 on this server and are forwarded to the backend, so there is
   // no CORS setup. Change the backend address with API_URL in .env.local.
   async rewrites() {
-    const backend = process.env.API_URL ?? "http://localhost:3000";
+    const backend = process.env.API_URL ?? "https://d3f1v4y4c3hddn.cloudfront.net";
     return [{ source: "/api/v1/:path*", destination: `${backend}/api/v1/:path*` }];
   },
   async redirects() {
